@@ -11,7 +11,7 @@ def ask(parts, json_out=False, search=False, temperature=0.9, models=None):
     if search:
         body["tools"] = [{"google_search": {}}]
     last = None
-    for model in (models or MODELS):
+    for model in (models or MODELS) * 3:  # busy spells: cycle through all models up to 3 times
         for attempt in range(2):
             req = urllib.request.Request(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -23,7 +23,7 @@ def ask(parts, json_out=False, search=False, temperature=0.9, models=None):
             except urllib.error.HTTPError as e:
                 last = f"{model} {e.code}: {e.read().decode()[:300]}"
                 if e.code in (429, 500, 503):
-                    time.sleep(8)  # busy: one short retry, then the next model
+                    time.sleep(15)  # busy: short wait, retry, then the next model
                     continue
                 break
             except (KeyError, IndexError, json.JSONDecodeError) as e:
