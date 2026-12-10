@@ -2,7 +2,12 @@ name: publish
 on:
   schedule:
     - cron: "17 5-20 * * *"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      force:
+        description: post now
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -17,7 +22,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       YT_CLIENT: ${{ secrets.YT_CLIENT }}
       YT_REFRESH: ${{ secrets.YT_REFRESH }}
-      FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+      FORCE: ${{ inputs.force && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - name: run
