@@ -63,7 +63,7 @@ def factcheck(s, facts):
                    json_out=True, temperature=0.1)
     keep = []
     for i, l in enumerate(s["lines"]):
-        v = next((x for x in r["lines"] if x.get("i") == i), None)
+        v = next((x for x in (r.get("lines", []) if isinstance(r, dict) else r) if isinstance(x, dict) and x.get("i") == i), None)
         if v is None:
             keep.append(l)
             continue
@@ -103,9 +103,10 @@ def critic(s, facts):
         r = gemini.ask([{"text": CRITIC.format(facts=facts, problems="\n".join("- " + p for p in probs) or "- none",
                                                 lines=json.dumps([l["t"] for l in s["lines"]], indent=1))}],
                        json_out=True, temperature=0.5)
-        sc = r.get("scores", {})
+        r = r[0] if isinstance(r, list) and r else r
+        sc = r.get("scores", {}) if isinstance(r, dict) else {}
         print("editor scores:", sc, file=sys.stderr)
-        new = r.get("lines", [])
+        new = [t if isinstance(t, str) else str(t.get("t", "")) for t in (r.get("lines", []) if isinstance(r, dict) else [])]
         if len(new) == len(s["lines"]):
             keep = []
             for l, t in zip(s["lines"], new):
@@ -152,8 +153,18 @@ def validate(s):
 
 def main():
     trends = trending()
-    cands = gemini.ask([{"text": TOPIC.format(trends="\n".join("- " + t for t in trends[:120]) or "(none)", done=", ".join(DONE))}],
-                       json_out=True)["candidates"]
+    cands = []
+    for _ in range(3):
+        try:
+            r = gemini.ask([{"text": TOPIC.format(trends="\n".join("- " + t for t in trends[:120]) or "(none)", done=", ".join(DONE))}],
+                           json_out=True)
+            if isinstance(r, dict):
+                r = r.get("candidates") or next((v for v in r.values() if isinstance(v, list)), [])
+            cands = [c for c in r if isinstance(c, dict) and c.get("person") and c.get("wikipedia")]
+            if cands:
+                break
+        except Exception as e:
+            print("topic retry:", type(e).__name__, file=sys.stderr)
     topic, facts = None, ""
     for c in cands:
         if is_done(c["person"], c.get("wikipedia", "")):
@@ -172,11 +183,15 @@ def main():
     examples = open("eps/kelsey.json").read()
     plan = gemini.ask([{"text": STORY.format(person=topic["person"], trend=topic.get("trend", ""), facts=facts)}],
                       json_out=True, temperature=0.7)
+    if isinstance(plan, list) and plan:
+        plan = plan[0]
     for attempt in range(3):
         try:
             s = gemini.ask([{"text": WRITE.format(plan=json.dumps(plan, indent=1), notes=json.dumps(topic, indent=1),
                                                   facts=facts, sfx=SFX, examples=examples, gold=GOLD)}],
                            json_out=True, temperature=0.8)
+            if isinstance(s, list) and s:
+                s = s[0]
             s = validate(s)
             s = validate(factcheck(s, facts))
             s = validate(critic(s, facts))
