@@ -26,7 +26,7 @@ REF_PREFIX = ("The same person as in the reference image (same face, hair, age a
 
 
 HF_OUT = False  # set when the free Hugging Face GPU time is used up
-CF_OUT = False  # set when Cloudflare's free daily allowance is used up; skip it for the rest of the run
+CF_OUT = set()  # accounts whose free daily allowance is used up; set when Cloudflare's free daily allowance is used up; skip it for the rest of the run
 HF_SPACE = "https://black-forest-labs-flux-1-schnell.hf.space/gradio_api"
 
 
@@ -47,14 +47,17 @@ def paint(prompt, out, seed=1, w=640, h=1120, ref=None):
     """Cloudflare FLUX.2 klein 4B first (keeps the face via ref); Hugging Face FLUX.1 schnell when Cloudflare is out."""
     global CF_OUT, HF_OUT
     last = None
-    if not CF_OUT:
+    accounts = [(os.environ.get(f"CF_ACCOUNT{s}"), os.environ.get(f"CF_TOKEN{s}")) for s in ("", "2")]
+    for n, (acct, tok) in enumerate(accounts, 1):
+        if not acct or not tok or n in CF_OUT:
+            continue
         try:
-            return paint_cloudflare(prompt, out, seed, w, h, ref)
+            return paint_cloudflare(prompt, out, seed, w, h, ref, acct, tok)
         except RuntimeError as e:
             last = str(e)
             if "allocation" in last or "neuron" in last.lower() or "4006" in last:
-                CF_OUT = True
-                print("Cloudflare free allowance used up for today - switching to Hugging Face", flush=True)
+                CF_OUT.add(n)
+                print(f"painter {n} allowance used up - switching", flush=True)
     if os.environ.get("HF_TOKEN") and not HF_OUT:
         for attempt in range(2):
             try:
@@ -69,7 +72,7 @@ def paint(prompt, out, seed=1, w=640, h=1120, ref=None):
     raise RuntimeError("all painters failed: " + str(last))
 
 
-def paint_cloudflare(prompt, out, seed=1, w=640, h=1120, ref=None):
+def paint_cloudflare(prompt, out, seed=1, w=640, h=1120, ref=None, acct=None, tok=None):
     """ref: optional character card (plain background) that keeps the main character's face the same."""
     if ref:
         prompt = REF_PREFIX + prompt
@@ -79,8 +82,8 @@ def paint_cloudflare(prompt, out, seed=1, w=640, h=1120, ref=None):
             data, ctype = _multipart({"prompt": prompt[:2000], "width": w, "height": h, "seed": seed},
                                      {"input_image_0": ref} if ref else None)
             req = urllib.request.Request(
-                f"https://api.cloudflare.com/client/v4/accounts/{os.environ['CF_ACCOUNT']}/ai/run/{model}", data,
-                headers={"Authorization": f"Bearer {os.environ['CF_TOKEN']}", "Content-Type": ctype})
+                f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{model}", data,
+                headers={"Authorization": f"Bearer {tok}", "Content-Type": ctype})
             try:
                 d = json.load(urllib.request.urlopen(req, timeout=120))
                 Image.open(io.BytesIO(base64.b64decode(d["result"]["image"]))).convert("RGB").save(out)

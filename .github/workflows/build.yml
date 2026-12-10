@@ -17,6 +17,8 @@ jobs:
       GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
       CF_ACCOUNT: ${{ secrets.CF_ACCOUNT }}
       CF_TOKEN: ${{ secrets.CF_TOKEN }}
+      CF_ACCOUNT2: ${{ secrets.CF_ACCOUNT2 }}
+      CF_TOKEN2: ${{ secrets.CF_TOKEN2 }}
       HF_TOKEN: ${{ secrets.HF_TOKEN }}
       GH_TOKEN: ${{ github.token }}
       GL: swangle
