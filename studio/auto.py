@@ -169,7 +169,7 @@ if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "paint":
         try:
-            paint(sys.argv[2])
+            paint(sys.argv[2] if len(sys.argv) > 2 else os.environ.get("EP", ""))
         except RuntimeError as e:
             if "all painters failed" not in str(e):
                 raise
