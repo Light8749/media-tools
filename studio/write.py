@@ -6,8 +6,7 @@ import gemini
 ROOT = os.path.dirname(os.path.abspath(__file__))
 os.chdir(ROOT)
 DONE = json.load(open("done.json"))
-SFX = ["whoosh", "wind", "boom", "thud", "bell", "page", "paper", "click", "metalClick", "ticks", "horn", "steps",
-       "doorOpen", "doorClose", "stamp", "creak", "place", "rustle", "typing", "cloth"]
+SFX = ["page", "place", "steps", "doorOpen", "doorClose", "thud", "cloth", "bell"]  # soft, natural sounds only
 
 UA = {"User-Agent": "shorts-studio/1.0 (history shorts bot)"}
 FEEDS = [f"https://trends.google.com/trending/rss?geo={g}" for g in ("US", "GB", "NG")] + [
@@ -35,77 +34,16 @@ def wiki(title):
     return page.get("title", title), text[:14000]
 
 
-TOPIC = """You find topics for a YouTube Shorts channel of painted cartoon mini-documentaries for Gen Z (16-30) in the
-US, UK and Nigeria. Here is what is trending today (search trends and news headlines):
-{trends}
+PR = json.load(open("eps/_prompts.json"))
+TOPIC = PR["prompts"]["TOPIC"]
 
-Pick ONE trending item and connect it to a REAL, well-documented person from history (dead, and with an English
-Wikipedia article) whom most viewers have never heard of. The best stories have a villain, an irony, a betrayal, a
-cover-up or a moral grey area (our best video so far: the man who invented leaded petrol and CFCs). If nothing trending
-connects well, pick a surprising forgotten person anyway and leave "trend" empty.
-Do not use any of these people or repeat these stories (already made): {done}.
-Avoid: living people, graphic violence, sexual content, conspiracy theories, politics that takes sides.
-Give 3 different candidates, best first. Reply with JSON only:
-{{"candidates": [{{"person": "full name", "wikipedia": "exact English Wikipedia article title", "trend": "the trending item and why it connects (one sentence)", "angle": "the hook in one sentence"}}]}}"""
-
-WRITE = """Write the episode spec for this topic as ONE JSON object (no markdown, no comments).
-
-TOPIC:
-{notes}
-
-THE ONLY FACTS YOU MAY USE (Wikipedia article; use nothing that is not in it):
-{facts}
-
-STRATEGY (new, important):
-- Length 120-160 spoken words in 9-12 lines (about 45-55 seconds). Short punchy sentences.
-- Line 1 is the hook: open on the trending story or a shocking conflict, NOT on a name. Create a question in the
-  viewer's head. Reveal the person's name later (line 3-5), or at the twist.
-- Build: setting (year, place) -> 2-3 escalating beats -> the twist/turning point (its own short line, "speed": 1.0)
-  -> consequence -> how they were forgotten -> the link back to today's trending story.
-- LOOP ENDING: the last line must flow straight back into line 1 so the Short loops without the viewer noticing
-  (e.g. last line "...and that is why, today," + line 1 "As AI scams trick millions...", or end on a half-sentence
-  that line 1 completes). Put the debate question (hero or villain? would you have done it?) in the line BEFORE the
-  last. Never "comment below" or "like and subscribe".
-- Only facts from the notes. Hedge anything uncertain ("reportedly"). No invented quotes. Numbers as spoken words.
-- Never describe what the viewer can already see.
-
-FORMAT (copy the structure of the examples exactly):
-- "comp": PascalCase unique name from the surname. "title": "<Name>: <short hook>". "sources": the Wikipedia URL from the topic.
-- "char": the main character fully described (sex, age, ethnicity, hair, face, period clothes); used as $C in prompts.
-- "neg": include the opposite sex of the main character (e.g. "woman, female") plus "text, letters, words, caption, logo, gore, blood, nudity, photo, 3d".
-- "paintings": 7-9 items, ids like "a_hook", "b_city" (letter + underscore + word). Each "p" is a vivid visual
-  description of ONE scene, period-correct, with lighting. Use $C for the main character. Shots without people
-  (objects, maps, buildings, landscapes) get "nopeople": true and must say "no people". Never ask for writing,
-  signs, labels, newspapers with headlines or screens with text. No gore, corpses, wounds or weapons pointed at people.
-- "lines": each {{"t": spoken text, "img": painting id or list of 2 ids, "g": "dusk"|"lamp"|"night",
-  optional "mood": "tension"|"calm"|"resolve" (on the first line and when the mood changes), optional "sfx": list of
-  names or [name, seconds_after_line_start] from {sfx}, optional "flash": true (line 2 only), optional "kick": 4-8 with
-  "kickAt": seconds (impact moments, max 3 per episode), optional "speed" (default 1.08; 1.0 for the turning point),
-  optional "gap" (pause after, 0.3-0.8)}}. Every painting must be used at least once.
-- "yt_title": under 70 characters: curiosity hook + 😳 + the person's name + "#Shorts".
-- "yt_desc": first line keyword-rich summary, 2-3 sentences of story, a debate question, "Sources:" with the URLs,
-  then 5-8 hashtags.
-- "yt_tags": about 20 search tags (person, topic, the trending subject, history, documentary, shorts...).
-
-EXAMPLE SPECS (older, longer format; copy the JSON structure, not the length or hook style):
-{examples}"""
+WRITE = PR["prompts"]["WRITE"]
+STORY = PR["prompts"]["STORY"]
+CRITIC = PR["prompts"]["CRITIC"]
+GOLD = PR["gold"]
 
 
-FACTCHECK = """You are a strict fact checker for a history video. Below is the ONLY trusted source, then the script lines.
-For every line, decide if each factual claim (names, years, numbers, places, events, cause and effect) is directly
-supported by the source. Opinions, questions and the link to today's news are allowed.
-If a line has an unsupported or wrong claim, rewrite it so it is fully supported (keep it short and punchy), or set
-"fixed" to "" if it cannot be saved.
-Also give "say": the same line rewritten ONLY where a text-to-speech voice could mispronounce something: spell numbers
-and years as words, expand abbreviations, and respell unusual names simply (e.g. "Jevons" -> "Jev-ons",
-"Semmelweis" -> "Zemmel-vice"). If nothing needs changing, "say" equals the line.
-SOURCE:
-{facts}
-
-LINES:
-{lines}
-
-Reply with JSON only: {{"lines": [{{"i": 0, "supported": true, "fixed": "line text (same as input if supported)", "say": "..."}}]}}"""
+FACTCHECK = PR["prompts"]["FACTCHECK"]
 
 
 def norm(name):
@@ -139,6 +77,27 @@ def factcheck(s, facts):
             l["say"] = v["say"]
         keep.append(l)
     s["lines"] = keep
+    return s
+
+
+def critic(s, facts):
+    """Editor pass: score the script and rewrite weak lines (same facts, same line count)."""
+    for _ in range(2):
+        r = gemini.ask([{"text": CRITIC.format(facts=facts, lines=json.dumps([l["t"] for l in s["lines"]], indent=1))}],
+                       json_out=True, temperature=0.5)
+        sc = r.get("scores", {})
+        print("editor scores:", sc, file=sys.stderr)
+        new = r.get("lines", [])
+        if len(new) == len(s["lines"]):
+            keep = []
+            for l, t in zip(s["lines"], new):
+                if t and t.strip():
+                    l["t"] = t.strip()
+                    l.pop("say", None)
+                    keep.append(l)
+            s["lines"] = keep
+        if sc and min(sc.values()) >= 9:
+            break
     return s
 
 
@@ -192,12 +151,17 @@ def main():
             break
     if not topic:
         sys.exit("no topic with a usable Wikipedia article")
-    examples = "\n\n".join(open(f"eps/{e}.json").read() for e in ("kelsey", "petrov"))
+    examples = open("eps/kelsey.json").read()
+    plan = gemini.ask([{"text": STORY.format(person=topic["person"], trend=topic.get("trend", ""), facts=facts)}],
+                      json_out=True, temperature=0.7)
     for attempt in range(3):
         try:
-            s = gemini.ask([{"text": WRITE.format(notes=json.dumps(topic, indent=1), facts=facts, sfx=SFX, examples=examples)}],
+            s = gemini.ask([{"text": WRITE.format(plan=json.dumps(plan, indent=1), notes=json.dumps(topic, indent=1),
+                                                  facts=facts, sfx=SFX, examples=examples, gold=GOLD)}],
                            json_out=True, temperature=0.8)
             s = validate(s)
+            s = validate(factcheck(s, facts))
+            s = validate(critic(s, facts))
             s = validate(factcheck(s, facts))
             break
         except Exception as e:

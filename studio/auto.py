@@ -10,11 +10,11 @@ os.makedirs("out/tmp", exist_ok=True)
 PY = sys.executable
 NODE_ENV = dict(os.environ, TMPDIR=os.path.join(ROOT, "out/tmp"), CONC=os.environ.get("CONC", "2"))
 PENDING = "out/pending_uploads.json"
-SFX = {"whoosh": {"dur": 0.6, "gain": -6}, "wind": {"dur": 4.0, "gain": -13}, "boom": {"gain": -6}, "thud": {"gain": -7},
-       "bell": {"gain": -11}, "page": {"gain": -7}, "paper": {"gain": -7}, "click": {"gain": -7}, "metalClick": {"gain": -6},
-       "ticks": {"n": 6, "every": 0.6, "gain": -12}, "horn": {"dur": 0.6, "gain": -13}, "steps": {"gain": -9},
-       "doorOpen": {"gain": -8}, "doorClose": {"gain": -7}, "stamp": {"gain": -6}, "creak": {"gain": -8},
-       "place": {"gain": -8}, "rustle": {"dur": 2.0, "gain": -9}, "typing": {"gain": -9}, "cloth": {"gain": -8}}
+SFX = {"whoosh": {"dur": 0.6, "gain": -10}, "wind": {"dur": 4.0, "gain": -17}, "boom": {"gain": -10}, "thud": {"gain": -11},
+       "bell": {"gain": -15}, "page": {"gain": -11}, "paper": {"gain": -11}, "click": {"gain": -11}, "metalClick": {"gain": -10},
+       "ticks": {"n": 6, "every": 0.6, "gain": -16}, "horn": {"dur": 0.6, "gain": -17}, "steps": {"gain": -13},
+       "doorOpen": {"gain": -12}, "doorClose": {"gain": -11}, "stamp": {"gain": -10}, "creak": {"gain": -12},
+       "place": {"gain": -12}, "rustle": {"dur": 2.0, "gain": -13}, "typing": {"gain": -13}, "cloth": {"gain": -12}}
 MOVES = ["in", "right", "in", "left", "up", "in", "out", "down"]
 
 
@@ -121,9 +121,9 @@ def finish(ep):
             music.append({"t": round(starts[i] - 0.1 if i else 0, 2), "mood": l["mood"]})
         for x in l.get("sfx", []):
             name, off = (x, 0.1) if isinstance(x, str) else (x[0], x[1])
-            sfx.append({"t": round(starts[i] + off, 2), "type": name, **SFX.get(name, {"gain": -8})})
+            sfx.append({"t": round(starts[i] + off, 2), "type": name, **SFX.get(name, {"gain": -12})})
         if l.get("flash"):
-            sfx.append({"t": round(starts[i] - 0.1, 2), "type": "whoosh", "dur": 0.6, "gain": -5})
+            sfx.append({"t": round(starts[i] - 0.1, 2), "type": "whoosh", "dur": 0.6, "gain": -9})
     if not music or music[0]["t"] > 0:
         music.insert(0, {"t": 0.0, "mood": "tension"})
     music.append({"t": round(total - 2.0, 2), "mood": "stop"})

@@ -1,7 +1,7 @@
 # Gemini looks at each painting and rejects obvious failures (writing, broken anatomy, wrong subject, modern items).
 import gemini
 
-ASK = """You are the art checker for a painted cartoon history video. The picture was made for this description:
+ASK = """You are the art checker for a illustrated video. The picture was made for this description:
 "{desc}"
 {people}
 Reject it only for clear problems a viewer would notice: visible writing, letters, numbers or fake text big enough to read;
