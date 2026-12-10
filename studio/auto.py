@@ -168,7 +168,13 @@ def finish(ep):
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "paint":
-        paint(sys.argv[2])
+        try:
+            paint(sys.argv[2])
+        except RuntimeError as e:
+            if "all painters failed" not in str(e):
+                raise
+            open("out/skip", "w").write("1")  # free painting allowance used up: skip this slot quietly, nothing saved
+            print("painters resting; skipping this slot")
     elif cmd == "finish":
         finish(sys.argv[2])
     elif cmd == "sheet":

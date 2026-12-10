@@ -55,9 +55,11 @@ jobs:
         working-directory: studio
         run: python auto.py paint $EP
       - name: render
+        if: hashFiles('studio/out/skip') == ''
         working-directory: studio
         run: python auto.py finish $EP > /dev/null
       - name: store
+        if: hashFiles('studio/out/skip') == ''
         run: |
           F=studio/$(python -c "import json;print(json.load(open('studio/out/$EP/upload.json'))[0]['file'])")
           ID=$(python -c "import secrets;print(secrets.token_hex(8))").bin
@@ -72,9 +74,10 @@ jobs:
           PY
           python vault.py lock
           git config user.name "bot"; git config user.email "bot@users.noreply.github.com"
-          git add vault.enc && git commit -qm "update" && git push -q
+          git add vault.enc && git commit -qm "update" && git pull -q --rebase && git push -q
           tar czf review.tgz studio/out/*_sheet.jpg studio/out/*_qa.jpg && python vault.py enc review.tgz review.bin
       - uses: actions/upload-artifact@v4
+        if: hashFiles('studio/out/skip') == ''
         with:
           name: review
           path: review.bin

@@ -1,0 +1,36 @@
+name: doctor
+on:
+  workflow_run:
+    workflows: [build, publish]
+    types: [completed]
+  schedule:
+    - cron: "50 21 * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+  actions: write
+concurrency:
+  group: doctor
+  cancel-in-progress: false
+jobs:
+  doctor:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      STUDIO_KEY: ${{ secrets.STUDIO_KEY }}
+      GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 50 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: check
+        run: |
+          git config user.name "bot"; git config user.email "bot@users.noreply.github.com"
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            python doctor.py repair ${{ github.event.workflow_run.id }} ${{ github.event.workflow_run.name }}
+          else
+            python doctor.py health
+          fi
