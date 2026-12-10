@@ -25,6 +25,7 @@ REF_PREFIX = ("The same person as in the reference image (same face, hair, age a
               "new scene and pose; do not copy the reference background. New scene: ")
 
 
+HF_OUT = False  # set when the free Hugging Face GPU time is used up
 CF_OUT = False  # set when Cloudflare's free daily allowance is used up; skip it for the rest of the run
 HF_SPACE = "https://black-forest-labs-flux-1-schnell.hf.space/gradio_api"
 
@@ -44,7 +45,7 @@ def paint_hf(prompt, out, seed, w, h):
 
 def paint(prompt, out, seed=1, w=640, h=1120, ref=None):
     """Cloudflare FLUX.2 klein 4B first (keeps the face via ref); Hugging Face FLUX.1 schnell when Cloudflare is out."""
-    global CF_OUT
+    global CF_OUT, HF_OUT
     last = None
     if not CF_OUT:
         try:
@@ -54,14 +55,17 @@ def paint(prompt, out, seed=1, w=640, h=1120, ref=None):
             if "allocation" in last or "neuron" in last.lower() or "4006" in last:
                 CF_OUT = True
                 print("Cloudflare free allowance used up for today - switching to Hugging Face", flush=True)
-    if os.environ.get("HF_TOKEN"):
-        for attempt in range(3):
+    if os.environ.get("HF_TOKEN") and not HF_OUT:
+        for attempt in range(2):
             try:
                 paint_hf(prompt, out, seed, w, h)
                 return "hf-flux-schnell"
             except Exception as e:
                 last = f"HF: {e}"
-                time.sleep(20 * (attempt + 1))
+                if "space error" in last:
+                    HF_OUT = True  # free GPU time used up for today
+                    break
+                time.sleep(20)
     raise RuntimeError("all painters failed: " + str(last))
 
 
