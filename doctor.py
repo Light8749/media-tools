@@ -37,8 +37,23 @@ def sh(*a):
 
 
 def fixes_today():
-    since = datetime.datetime.utcnow().strftime("%Y-%m-%dT00:00:00Z")
+    since = datetime.datetime.now(datetime.UTC).replace(tzinfo=None).strftime("%Y-%m-%dT00:00:00Z")
     return len([l for l in sh("git", "log", f"--since={since}", "--format=%s").splitlines() if l == "fix"])
+
+
+def apply(cur, old, new):
+    """Replace old with new once; if only the indentation differs, match line by line and re-indent."""
+    if cur.count(old) == 1:
+        return cur.replace(old, new)
+    src, want = cur.split("\n"), [l.strip() for l in old.strip("\n").split("\n")]
+    hits = [i for i in range(len(src) - len(want) + 1) if [l.strip() for l in src[i:i + len(want)]] == want]
+    if len(hits) != 1 or not want[0]:
+        return None
+    i = hits[0]
+    first = old.strip("\n").split("\n")[0]
+    pad = len(src[i]) - len(src[i].lstrip()) - (len(first) - len(first.lstrip()))
+    lines = [(" " * pad + l) if pad >= 0 else l[min(-pad, len(l) - len(l.lstrip())):] for l in new.strip("\n").split("\n")]
+    return "\n".join(src[:i] + lines + src[i + len(want):])
 
 
 def repair(run_id, wf):
@@ -70,10 +85,10 @@ def repair(run_id, wf):
             continue
         txt = backup.get(f) or open(f).read()
         backup.setdefault(f, txt)
-        cur = open(f).read()
-        if cur.count(old) != 1:
+        out = apply(open(f).read(), old, new)
+        if out is None:
             continue
-        open(f, "w").write(cur.replace(old, new))
+        open(f, "w").write(out)
         done += 1
     ok = done > 0
     for f in backup:
@@ -103,14 +118,14 @@ def health():
     problems = []
     q = json.load(open("queue.json")) if os.path.exists("queue.json") else []
     pub = json.load(open("published.json")) if os.path.exists("published.json") else []
-    today = datetime.datetime.utcnow().strftime("%Y-%m-%d")
+    today = datetime.datetime.now(datetime.UTC).replace(tzinfo=None).strftime("%Y-%m-%d")
     if not q:
         problems.append("nothing is waiting to be published")
     if sum(1 for p in pub if p.get("at", "").startswith(today)) < 3:
         problems.append("fewer than 3 posts today")
     runs = json.loads(sh("gh", "run", "list", "-w", "build.yml", "-L", "8", "--json", "conclusion,createdAt") or "[]")
     good = [x["createdAt"] for x in runs if x.get("conclusion") == "success"]
-    cutoff = (datetime.datetime.utcnow() - datetime.timedelta(hours=13)).strftime("%Y-%m-%dT%H:%M")
+    cutoff = (datetime.datetime.now(datetime.UTC).replace(tzinfo=None) - datetime.timedelta(hours=13)).strftime("%Y-%m-%dT%H:%M")
     if not good or max(good) < cutoff:
         problems.append("no successful build in 13 hours")
     for p in problems:
