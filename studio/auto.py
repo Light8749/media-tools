@@ -6,6 +6,7 @@ import paint_cf, check
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 os.chdir(ROOT)
+os.makedirs("out/tmp", exist_ok=True)
 PY = sys.executable
 NODE_ENV = dict(os.environ, TMPDIR=os.path.join(ROOT, "out/tmp"), CONC=os.environ.get("CONC", "2"))
 PENDING = "out/pending_uploads.json"

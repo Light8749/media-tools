@@ -4,15 +4,15 @@ import base64, json, os, time, urllib.request, urllib.error
 MODELS = ["gemini-3.5-flash", "gemini-flash-latest", "gemini-3.5-flash-lite", "gemini-flash-lite-latest"]
 
 
-def ask(parts, json_out=False, search=False, temperature=0.9):
+def ask(parts, json_out=False, search=False, temperature=0.9, models=None):
     body = {"contents": [{"role": "user", "parts": parts}], "generationConfig": {"temperature": temperature}}
     if json_out:
         body["generationConfig"]["responseMimeType"] = "application/json"
     if search:
         body["tools"] = [{"google_search": {}}]
     last = None
-    for model in MODELS:
-        for attempt in range(3):
+    for model in (models or MODELS):
+        for attempt in range(2):
             req = urllib.request.Request(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                 json.dumps(body).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": os.environ["GEMINI_KEY"]})
@@ -23,7 +23,7 @@ def ask(parts, json_out=False, search=False, temperature=0.9):
             except urllib.error.HTTPError as e:
                 last = f"{model} {e.code}: {e.read().decode()[:300]}"
                 if e.code in (429, 500, 503):
-                    time.sleep(20 * (attempt + 1))
+                    time.sleep(8)  # busy: one short retry, then the next model
                     continue
                 break
             except (KeyError, IndexError, json.JSONDecodeError) as e:
