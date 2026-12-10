@@ -50,7 +50,7 @@ jobs:
         run: python vault.py unlock
       - name: write
         working-directory: studio
-        run: echo "EP=$(python write.py)" >> $GITHUB_ENV
+        run: EP=$(python write.py) && echo "EP=$EP" >> $GITHUB_ENV
       - name: images
         working-directory: studio
         run: python auto.py paint $EP

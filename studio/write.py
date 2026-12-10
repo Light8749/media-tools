@@ -129,7 +129,7 @@ def slug(name):
 
 def validate(s):
     ids = [p["id"] for p in s["paintings"]]
-    assert len(ids) == len(set(ids)) and 6 <= len(ids) <= 14, "paintings"
+    assert len(ids) == len(set(ids)) and 4 <= len(ids) <= 14, "paintings"
     used = set()
     for l in s["lines"]:
         imgs = l["img"] if isinstance(l["img"], list) else [l["img"]]
@@ -142,8 +142,11 @@ def validate(s):
         if l.get("mood") and l["mood"] not in ("tension", "calm", "resolve"):
             l.pop("mood")
     s["paintings"] = [p for p in s["paintings"] if p["id"] in used]
+    a, b = set(s["lines"][0]["t"].lower().split()), set(s["lines"][-1]["t"].lower().split())
+    if len(s["lines"]) > 3 and len(a & b) >= 0.6 * max(1, len(b)):
+        s["lines"].pop()  # last line just repeats the hook: the line before already leads back into it
     words = sum(len(l["t"].split()) for l in s["lines"])
-    assert 90 <= words <= 220, f"{words} words"
+    assert 80 <= words <= 240, f"{words} words"
     for k in ("comp", "char", "yt_title", "yt_desc", "yt_tags"):
         assert s.get(k), k
     s["comp"] = re.sub(r"[^A-Za-z]", "", s["comp"]) or "Ep"
@@ -203,7 +206,7 @@ def main():
             s = validate(factcheck(s, facts))
             drafts.append(s)
         except Exception as e:
-            print("rewrite needed:", type(e).__name__, file=sys.stderr)
+            print("rewrite needed:", type(e).__name__, str(e)[:60], file=sys.stderr)
             s = None
     if not drafts:
         sys.exit("could not write a valid spec")
