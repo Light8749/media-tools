@@ -1,0 +1,79 @@
+name: build
+on:
+  schedule:
+    - cron: "40 0,4,8,12,16,20 * * *"
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: studio
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      STUDIO_KEY: ${{ secrets.STUDIO_KEY }}
+      GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+      CF_ACCOUNT: ${{ secrets.CF_ACCOUNT }}
+      CF_TOKEN: ${{ secrets.CF_TOKEN }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
+      GL: swangle
+      CONC: "2"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            studio/models
+            studio/node_modules
+            ~/.cache/pip
+          key: studio-${{ hashFiles('studio/package.json') }}-v1
+      - name: setup
+        working-directory: studio
+        run: |
+          sudo apt-get -qq update && sudo apt-get -qq install -y ffmpeg >/dev/null
+          pip -q install kokoro-onnx==0.6.1 soundfile numpy pillow
+          [ -d node_modules ] || npm install --silent --no-audit --no-fund
+          npx remotion browser ensure >/dev/null
+          mkdir -p models/kokoro
+          [ -f models/kokoro/kokoro-v1.0.int8.onnx ] || curl -sSL -o models/kokoro/kokoro-v1.0.int8.onnx https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.int8.onnx
+          [ -f models/kokoro/voices-v1.0.bin ] || curl -sSL -o models/kokoro/voices-v1.0.bin https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+      - name: unlock
+        run: python vault.py unlock
+      - name: write
+        working-directory: studio
+        run: echo "EP=$(python write.py)" >> $GITHUB_ENV
+      - name: images
+        working-directory: studio
+        run: python auto.py paint $EP
+      - name: render
+        working-directory: studio
+        run: python auto.py finish $EP > /dev/null
+      - name: store
+        run: |
+          F=studio/$(python -c "import json;print(json.load(open('studio/out/$EP/upload.json'))[0]['file'])")
+          ID=$(python -c "import secrets;print(secrets.token_hex(8))").bin
+          python vault.py enc "$F" "$ID"
+          gh release upload data "$ID" >/dev/null
+          python - <<PY
+          import json
+          up = json.load(open("studio/out/$EP/upload.json"))[0]
+          q = json.load(open("queue.json"))
+          q.append({"asset": "$ID", "title": up["title"], "desc": up["desc"], "tags": up["tags"]})
+          json.dump(q, open("queue.json", "w"), indent=1)
+          PY
+          python vault.py lock
+          git config user.name "bot"; git config user.email "bot@users.noreply.github.com"
+          git add vault.enc && git commit -qm "update" && git push -q
+          tar czf review.tgz studio/out/*_sheet.jpg studio/out/*_qa.jpg && python vault.py enc review.tgz review.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review
+          path: review.bin
+          retention-days: 7

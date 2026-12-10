@@ -1,0 +1,7 @@
+# private files live only inside vault.enc
+queue.json
+published.json
+studio/done.json
+studio/eps/
+*.mp4
+*.bin

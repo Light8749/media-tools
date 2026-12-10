@@ -1,0 +1,8 @@
+node_modules/
+models/
+art/
+public/
+out/
+src/*/
+!src/engine/
+__pycache__/
