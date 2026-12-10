@@ -88,6 +88,8 @@ def lint(s):
         out.append(f"line 1 has {len(L[0].split())} words; max 14")
     out += [f"line {i+1} has {len(t.split())} words; max 20" for i, t in enumerate(L) if len(t.split()) > 21]
     out += [f"line {i+1} has digits; write numbers as words" for i, t in enumerate(L) if re.search(r"\d", t)]
+    out += [f"line {i+1} is a cut-off sentence; make it complete (end with . ? or !)"
+            for i, t in enumerate(L[:-1]) if not re.search(r"[.?!…][\"')]*$", t.strip())]
     if re.search(r"\bloop", L[-1], re.I):
         out.append("the last line mentions looping; make it an unfinished thought that line 1 completes")
     n = sum(len(t.split()) for t in L)
