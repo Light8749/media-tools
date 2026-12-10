@@ -115,6 +115,8 @@ def critic(s, facts):
                     l.pop("say", None)
                     keep.append(l)
             s["lines"] = keep
+        if sc:
+            s["_score"] = min(v for v in sc.values() if isinstance(v, (int, float))) - len(lint(s))
         if sc and min(sc.values()) >= 9 and not lint(s):
             break
     return s
@@ -185,7 +187,10 @@ def main():
                       json_out=True, temperature=0.7)
     if isinstance(plan, list) and plan:
         plan = plan[0]
-    for attempt in range(3):
+    drafts = []
+    for attempt in range(4):
+        if len(drafts) >= 2:
+            break
         try:
             s = gemini.ask([{"text": WRITE.format(plan=json.dumps(plan, indent=1), notes=json.dumps(topic, indent=1),
                                                   facts=facts, sfx=SFX, examples=examples, gold=GOLD)}],
@@ -196,12 +201,16 @@ def main():
             s = validate(factcheck(s, facts))
             s = validate(critic(s, facts))
             s = validate(factcheck(s, facts))
-            break
+            drafts.append(s)
         except Exception as e:
             print("rewrite needed:", type(e).__name__, file=sys.stderr)
             s = None
-    if not s:
+    if not drafts:
         sys.exit("could not write a valid spec")
+    s = max(drafts, key=lambda d: d.get("_score", 0))
+    print("best draft score:", s.pop("_score", None), file=sys.stderr)
+    for d in drafts:
+        d.pop("_score", None)
     import secrets
     ep = "e" + secrets.token_hex(4)
     s["comp"] = "Ep" + secrets.token_hex(4).upper()
