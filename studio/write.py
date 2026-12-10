@@ -80,10 +80,28 @@ def factcheck(s, facts):
     return s
 
 
+def lint(s):
+    """Mechanical style problems the editor must fix."""
+    L = [l["t"] for l in s["lines"]]
+    out = []
+    if len(L[0].split()) > 14:
+        out.append(f"line 1 has {len(L[0].split())} words; max 14")
+    out += [f"line {i+1} has {len(t.split())} words; max 20" for i, t in enumerate(L) if len(t.split()) > 21]
+    out += [f"line {i+1} has digits; write numbers as words" for i, t in enumerate(L) if re.search(r"\d", t)]
+    if re.search(r"\bloop", L[-1], re.I):
+        out.append("the last line mentions looping; make it an unfinished thought that line 1 completes")
+    n = sum(len(t.split()) for t in L)
+    if not 135 <= n <= 190:
+        out.append(f"total is {n} words; must be 140-185")
+    return out
+
+
 def critic(s, facts):
     """Editor pass: score the script and rewrite weak lines (same facts, same line count)."""
-    for _ in range(2):
-        r = gemini.ask([{"text": CRITIC.format(facts=facts, lines=json.dumps([l["t"] for l in s["lines"]], indent=1))}],
+    for _ in range(3):
+        probs = lint(s)
+        r = gemini.ask([{"text": CRITIC.format(facts=facts, problems="\n".join("- " + p for p in probs) or "- none",
+                                                lines=json.dumps([l["t"] for l in s["lines"]], indent=1))}],
                        json_out=True, temperature=0.5)
         sc = r.get("scores", {})
         print("editor scores:", sc, file=sys.stderr)
@@ -96,7 +114,7 @@ def critic(s, facts):
                     l.pop("say", None)
                     keep.append(l)
             s["lines"] = keep
-        if sc and min(sc.values()) >= 9:
+        if sc and min(sc.values()) >= 9 and not lint(s):
             break
     return s
 
