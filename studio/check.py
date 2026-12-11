@@ -5,7 +5,7 @@ ASK = """You are the art checker for a illustrated video. The picture was made f
 "{desc}"
 {people}
 Reject it only for clear problems a viewer would notice: visible writing, letters, numbers or fake text big enough to read;
-badly broken anatomy (extra or missing limbs, melted faces, extra fingers that stand out); the main subject missing or wrong;
+a dead body, corpse, blood or wounds; badly broken anatomy (extra or missing limbs, melted faces, extra fingers that stand out); the main subject missing or wrong;
 anything that did not exist yet in the year of the description (e.g. motor cars before 1890, modern clothes, electric lights before 1880); gore or nudity. Small imperfections are fine.
 Answer JSON only: {{"ok": true or false, "reason": "short reason"}}"""
 

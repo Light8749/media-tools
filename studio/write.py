@@ -25,6 +25,15 @@ def trending():
     return out
 
 
+def wiki_ok(title):
+    """Crime cases: reject living people and the sensitive categories."""
+    q = urllib.parse.urlencode({"action": "query", "prop": "categories", "cllimit": "max", "redirects": 1,
+                                "titles": title, "format": "json"})
+    d = json.load(urllib.request.urlopen(urllib.request.Request(f"https://en.wikipedia.org/w/api.php?{q}", headers=UA), timeout=30))
+    cats = " ".join(c["title"].lower() for p in d["query"]["pages"].values() for c in p.get("categories", []))
+    return not any(b in cats for b in BAD_CATS)
+
+
 def wiki(title):
     q = urllib.parse.urlencode({"action": "query", "prop": "extracts", "explaintext": 1, "redirects": 1,
                                 "titles": title, "format": "json"})
@@ -41,6 +50,13 @@ WRITE = PR["prompts"]["WRITE"]
 STORY = PR["prompts"]["STORY"]
 CRITIC = PR["prompts"]["CRITIC"]
 GOLD = PR["gold"]
+CRIME_TOPIC, CRIME_RULES, CRIME_CRITIC = (PR["prompts"][k] for k in ("CRIME_TOPIC", "CRIME_RULES", "CRIME_CRITIC"))
+MODE = os.environ.get("MODE") or ("crime" if len(DONE) % 2 == 0 else "people")  # alternate: half the episodes are POV crime-scene cases
+ROLES = ["a young detective sergeant", "the police chemist", "a newspaper reporter", "a juror", "the museum guard",
+         "a fingerprint clerk", "a curious bystander"]
+HOOKS = ["date + ordinary act + impossible result", "a challenge to the viewer (\"You have one clue.\")",
+         "object first (open on the single piece of evidence)", "\"you've never heard of her/him, but...\""]
+BAD_CATS = ("living people", "child", "rape", "sexual", "lynch", "massacre", "terror", "mutilat")
 
 
 FACTCHECK = PR["prompts"]["FACTCHECK"]
@@ -103,7 +119,8 @@ def critic(s, facts):
     for _ in range(3):
         probs = lint(s)
         r = gemini.ask([{"text": CRITIC.format(facts=facts, problems="\n".join("- " + p for p in probs) or "- none",
-                                                lines=json.dumps([l["t"] for l in s["lines"]], indent=1))}],
+                                                lines=json.dumps([l["t"] for l in s["lines"]], indent=1))
+                         + (CRIME_CRITIC if MODE == "crime" else "")}],
                        json_out=True, temperature=0.5)
         r = r[0] if isinstance(r, list) and r else r
         sc = r.get("scores", {}) if isinstance(r, dict) else {}
@@ -163,7 +180,8 @@ def main():
     cands = []
     for _ in range(3):
         try:
-            r = gemini.ask([{"text": TOPIC.format(trends="\n".join("- " + t for t in trends[:120]) or "(none)", done=", ".join(DONE))}],
+            tp = CRIME_TOPIC if MODE == "crime" else TOPIC
+            r = gemini.ask([{"text": tp.format(trends="\n".join("- " + t for t in trends[:120]) or "(none)", done=", ".join(DONE))}],
                            json_out=True)
             if isinstance(r, dict):
                 r = r.get("candidates") or next((v for v in r.values() if isinstance(v, list)), [])
@@ -182,6 +200,12 @@ def main():
             continue
         if is_done(title):
             continue
+        if MODE == "crime":
+            try:
+                if int(c.get("year") or 9999) > 1925 or not wiki_ok(title):
+                    continue
+            except Exception:
+                continue
         if len(facts) > 3000:
             topic = dict(c, source=f"https://en.wikipedia.org/wiki/{urllib.parse.quote(title.replace(' ', '_'))}")
             break
@@ -192,13 +216,15 @@ def main():
                       json_out=True, temperature=0.7)
     if isinstance(plan, list) and plan:
         plan = plan[0]
+    import random
+    extra = CRIME_RULES.format(role=random.choice(ROLES), hook=random.choice(HOOKS)) if MODE == "crime" else ""
     drafts = []
     for attempt in range(4):
         if len(drafts) >= 2:
             break
         try:
             s = gemini.ask([{"text": WRITE.format(plan=json.dumps(plan, indent=1), notes=json.dumps(topic, indent=1),
-                                                  facts=facts, sfx=SFX, examples=examples, gold=GOLD)}],
+                                                  facts=facts, sfx=SFX, examples=examples, gold=GOLD) + extra}],
                            json_out=True, temperature=0.8)
             if isinstance(s, list) and s:
                 s = s[0]
@@ -220,6 +246,12 @@ def main():
     ep = "e" + secrets.token_hex(4)
     s["comp"] = "Ep" + secrets.token_hex(4).upper()
     s["trend"] = topic.get("trend", "")
+    s["mode"] = MODE
+    if MODE == "crime":
+        s["neg"] = s.get("neg", "") + ", corpse, dead body, blood, wound, gore, injury, weapon pointed, violence, noose"
+        note = "Illustrated reconstruction from historical records; narration by AI voice."
+        if note not in s.get("yt_desc", ""):
+            s["yt_desc"] = s.get("yt_desc", "") + "\n\n" + note
     json.dump(s, open(f"eps/{ep}.json", "w"), indent=1, ensure_ascii=False)
     DONE.append(topic["person"])
     json.dump(DONE, open("done.json", "w"), indent=1)
