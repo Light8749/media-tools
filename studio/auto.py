@@ -1,10 +1,13 @@
 # Cloud episode builder (GitHub Actions). One spec file per episode: eps/<ep>.json (written by write.py)
 #   python3 auto.py paint <ep>     paint pictures with Cloudflare FLUX.2, check each with Gemini, repaint failures
 #   python3 auto.py finish <ep>    voice, scene plan, sound, render, compress -> out/<ep>/<Comp>_Short.mp4 + upload.json
-import json, os, subprocess, sys, time, glob, shutil, imageio_ffmpeg
+import json, os, subprocess, sys, time, glob, shutil
 import paint_cf, check
 
-FFMPEG = shutil.which("ffmpeg") or imageio_ffmpeg.get_ffmpeg_exe()
+FFMPEG = shutil.which("ffmpeg")
+if not FFMPEG:
+    import imageio_ffmpeg
+    FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 os.chdir(ROOT)
