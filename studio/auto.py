@@ -1,8 +1,10 @@
 # Cloud episode builder (GitHub Actions). One spec file per episode: eps/<ep>.json (written by write.py)
 #   python3 auto.py paint <ep>     paint pictures with Cloudflare FLUX.2, check each with Gemini, repaint failures
 #   python3 auto.py finish <ep>    voice, scene plan, sound, render, compress -> out/<ep>/<Comp>_Short.mp4 + upload.json
-import json, os, subprocess, sys, time, glob, shutil
+import json, os, subprocess, sys, time, glob, shutil, imageio_ffmpeg
 import paint_cf, check
+
+FFMPEG = shutil.which("ffmpeg") or imageio_ffmpeg.get_ffmpeg_exe()
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 os.chdir(ROOT)
@@ -138,7 +140,7 @@ def finish(ep):
         sys.exit("tsc: " + tsc.stdout[-800:])
     run(["node", "rendermp4.mjs", comp, f"out/{ep}/video_only.mp4"])
     final = f"out/{ep}/{comp}_Short.mp4"
-    run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"out/{ep}/video_only.mp4", "-i", f"public/{ep}/mix.wav", "-map", "0:v:0", "-map", "1:a:0",
+    run([FFMPEG, "-y", "-loglevel", "error", "-i", f"out/{ep}/video_only.mp4", "-i", f"public/{ep}/mix.wav", "-map", "0:v:0", "-map", "1:a:0",
          "-c:v", "libx264", "-crf", "28", "-preset", "slow", "-c:a", "aac", "-b:a", "96k", "-shortest", "-movflags", "+faststart", final])
     # QA frames: one per picture change
     from PIL import Image
@@ -146,7 +148,7 @@ def finish(ep):
     for b in plan:
         t = b[1] + 1.2
         fn = f"out/tmp/qa_{len(qa):02d}.jpg"
-        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", str(t), "-i", final, "-frames:v", "1", "-vf", "scale=140:-1", fn], env=NODE_ENV)
+        subprocess.run([FFMPEG, "-loglevel", "error", "-y", "-ss", str(t), "-i", final, "-frames:v", "1", "-vf", "scale=140:-1", fn], env=NODE_ENV)
         if os.path.exists(fn):
             qa.append(fn)
     if qa:
