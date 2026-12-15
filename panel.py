@@ -17,6 +17,7 @@ BRIEF = "eps/_research.md"
 MIN_AGE_H = 48            # a Short gets most of its first push within two days
 WATCH_MIN = 5             # videos made after a change before it can be judged
 ROLLBACK_IF = 0.7         # undo when median views fall below 70% of the baseline
+DRY = os.environ.get("PANEL_TEST") == "1"   # test run: full review and report, but nothing is changed or saved
 STRUGGLING = 100          # median views below this = explore boldly (up to 5 changes at once)
 
 
@@ -265,12 +266,12 @@ def main():
         print("panel: not enough videos yet; nothing changed")
         return 0
     f = facts(rows, older, ver)
-    note = check_last(st, rows)
+    note = None if DRY else check_last(st, rows)
     if note:
         st["history"].append(note)
         print("panel: last change", note["result"].split(" ")[0])
         cfg, ver = tune.load_cfg()
-    if st.get("watch"):
+    if st.get("watch") and not DRY:
         json.dump(st, open(STATE, "w"), indent=1)
         print("panel: last change still collecting data; no new change")
         return 0
@@ -314,6 +315,12 @@ def main():
         report += ["", "DECISION: no change (" + str(e)[:200] + ")"]
         open(evolve.REPORT, "w").write("\n".join(report))
         json.dump(st, open(STATE, "w"), indent=1)
+        return 0
+    if DRY:
+        report += ["", "TEST RUN: NOTHING WAS CHANGED. The panel would have made this change:", str(prop.get("summary", "")),
+                   "hypothesis: " + hyp, json.dumps(clean, indent=1, ensure_ascii=False)]
+        open(evolve.REPORT, "w").write("\n".join(report))
+        print("panel: test run finished; nothing changed")
         return 0
     new_ver = ver + 1
     before = apply(clean, new_ver)

@@ -2,7 +2,12 @@ name: panel
 on:
   schedule:
     - cron: "10 6 */3 * *"     # every 3 days
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      test:
+        description: test run (report only, change nothing)
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -17,6 +22,7 @@ jobs:
       GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
       YT_CLIENT: ${{ secrets.YT_CLIENT }}
       YT_REFRESH: ${{ secrets.YT_REFRESH }}
+      PANEL_TEST: ${{ inputs.test && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -32,6 +38,7 @@ jobs:
         if: hashFiles('report.bin') != ''
         with: { name: panel-report, path: report.bin, retention-days: 30 }
       - name: save
+        if: env.PANEL_TEST != '1'
         run: |
           python vault.py lock
           git config user.name "bot"; git config user.email "bot@users.noreply.github.com"
