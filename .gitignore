@@ -5,3 +5,4 @@ studio/done.json
 studio/eps/
 *.mp4
 *.bin
+__pycache__/
