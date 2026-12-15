@@ -291,11 +291,14 @@ def main():
     report = ["REVIEW PANEL " + f"{now():%Y-%m-%d}", "", "NUMBERS", json.dumps(f, indent=1), "",
               "RESEARCH (" + src + ")", brief, "", "JUDGES"]
     report += [f"\n[{k}] " + json.dumps(v, indent=1, ensure_ascii=False) for k, v in ops.items()]
-    try:
+    err, prop, clean = "", None, None
+    for attempt in range(2):   # one retry: the chief is told exactly which rule its first answer broke
+      try:
         prop = ask_json(CHIEF.format(opinions=json.dumps(ops, indent=1, ensure_ascii=False), common=common,
                                      voices=", ".join(sorted(tune.VOICES)), maxc=maxc,
                                      state="STRUGGLING (tiny views): explore boldly" if struggling else "growing: change carefully",
-                                     prompts=json.dumps(editable, indent=1)), 0.5)
+                                     prompts=json.dumps(editable, indent=1))
+                     + (f"\n\nYOUR PREVIOUS ANSWER WAS REJECTED ({err[:300]}). Fix exactly that and answer again." if err else ""), 0.5)
         if isinstance(prop.get("settings"), dict):   # drop "changes" that leave a setting as it already is
             prop["settings"] = {k: v for k, v in prop["settings"].items()
                                 if not (isinstance(v, list) and isinstance(cfg.get(k), list) and sorted(map(json.dumps, v)) == sorted(map(json.dumps, cfg[k])))
@@ -309,7 +312,14 @@ def main():
             raise ValueError("repeats a rolled-back change")
         rv = ask_json(VETO.format(prop=json.dumps(clean, ensure_ascii=False)), 0.0)
         if not (isinstance(rv, dict) and rv.get("ok") is True):
-            raise ValueError("policy officer rejected it")
+            raise ValueError("policy officer rejected it: " + str((rv or {}).get("reason", ""))[:200])
+        break
+      except Exception as e:
+        err, clean = f"{type(e).__name__}: {e}", None
+        print("panel: chief answer rejected:", type(e).__name__, str(e).split(":")[0][:40])
+    try:
+        if clean is None:
+            raise ValueError(err)
     except Exception as e:
         print("panel: no change this time:", type(e).__name__, str(e)[:60])
         report += ["", "DECISION: no change (" + str(e)[:200] + ")"]

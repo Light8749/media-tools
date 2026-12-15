@@ -132,9 +132,9 @@ def pick(options, key, hist, rng=random):
 # ---------- validation of a proposal (used by evolve.py) ----------
 def _strs(v, lo, hi, maxlen=200):
     if not isinstance(v, list) or not lo <= len(v) <= hi or len(set(v)) != len(v):
-        raise ValueError("list size")
+        raise ValueError(f"list has the wrong number of items (allowed {lo}-{hi}, no duplicates)")
     if not all(isinstance(x, str) and 3 <= len(x) <= maxlen for x in v):
-        raise ValueError("list items")
+        raise ValueError(f"list items must be text of 3-{maxlen} characters")
     return v
 
 
@@ -147,22 +147,22 @@ def clean_settings(new):
                 raise ValueError("rule weakens a check")
         elif k == "posts_per_day":
             if not isinstance(v, int) or not 1 <= v <= 4:
-                raise ValueError("posts_per_day")
+                raise ValueError("posts_per_day must be a whole number from 1 to 4")
             out[k] = v
         elif k == "post_hours":
             if not isinstance(v, list) or len(v) > 16 or not all(isinstance(h, int) and 5 <= h <= 20 for h in v):
-                raise ValueError("post_hours")
+                raise ValueError("post_hours must be up to 16 whole UTC hours from 5 to 20")
             out[k] = sorted(set(v))
         elif k == "crime_ratio":
             if not isinstance(v, (int, float)) or not 0.0 <= v <= 0.8:
-                raise ValueError("crime_ratio")
+                raise ValueError("crime_ratio must be a number from 0.0 to 0.8")
             out[k] = round(float(v), 2)
         elif k in ("hooks", "roles"):
             out[k] = _strs(v, *LIMITS[k])
         elif k == "voices":
             out[k] = _strs(v, *LIMITS[k], maxlen=20)
             if not set(v) <= VOICES:
-                raise ValueError("unknown voice")
+                raise ValueError("voices must be Gemini voice names from the list")
         elif k == "styles":
             if not isinstance(v, list) or not LIMITS[k][0] <= len(v) <= LIMITS[k][1] or len({s.get("name") for s in v}) != len(v):
                 raise ValueError("styles")
@@ -175,27 +175,27 @@ def clean_settings(new):
                     t = s.get(f)
                     if not isinstance(t, str) or not 40 <= len(t) <= 600 or "no text" not in t.lower() \
                             or re.search(r"\b(blood|gore|nude|nudity|corpse)\b", t, re.I):
-                        raise ValueError("style text")
+                        raise ValueError("each style needs style and bg texts of 40-600 characters containing 'no text' and no gore words")
                 if "no people" not in s["bg"].lower():
-                    raise ValueError("bg must say no people")
+                    raise ValueError("each style bg text must contain 'no people'")
             out[k] = v
         elif k == "formats":
             if not isinstance(v, list) or not LIMITS[k][0] <= len(v) <= LIMITS[k][1] or len({s.get("name") for s in v}) != len(v):
                 raise ValueError("formats")
             if "story" not in {s.get("name") for s in v}:
-                raise ValueError("keep the plain story format")
+                raise ValueError("formats must keep the one named story")
             for s in v:
                 if not re.fullmatch(r"[a-z_]{3,20}", str(s.get("name"))) or not isinstance(s.get("text"), str) \
                         or len(s["text"]) > 400 or WEAKEN.search(s["text"]):
-                    raise ValueError("format")
+                    raise ValueError("each format needs a lowercase name and a text under 400 characters that weakens no check")
             out[k] = v
         elif k == "length_bands":
             if not isinstance(v, list) or not LIMITS[k][0] <= len(v) <= LIMITS[k][1]:
-                raise ValueError("bands")
+                raise ValueError("length_bands must be a list of 2-5 bands")
             for b in v:
                 if not (isinstance(b, list) and len(b) == 2 and all(isinstance(x, int) for x in b)
                         and 80 <= b[0] and b[1] <= 200 and b[1] - b[0] >= 20):
-                    raise ValueError("band")
+                    raise ValueError("each length band must be [min, max] whole words with 80 <= min, max <= 200 and max - min >= 20")
             out[k] = v
         else:
             raise ValueError("unknown setting " + str(k))
@@ -211,7 +211,7 @@ def validate_proposal(prompts, prop, max_changes=MAX_CHANGES, size=(0.7, 1.3)):
     if not edits and not settings:
         raise ValueError("empty")
     if len(edits) + len(settings) > max_changes:
-        raise ValueError("too many changes")
+        raise ValueError(f"too many changes: at most {max_changes}")
     work, clean = dict(prompts), []
     for e in edits:
         k, old, new = e.get("key"), e.get("old"), e.get("new")
@@ -219,16 +219,16 @@ def validate_proposal(prompts, prop, max_changes=MAX_CHANGES, size=(0.7, 1.3)):
                 or not old.strip() or old == new:
             raise ValueError("bad edit")
         if work[k].count(old) != 1:
-            raise ValueError("old text must occur exactly once")
+            raise ValueError(f"prompt edit for {k}: old text must be copied exactly and occur exactly once")
         out = work[k].replace(old, new, 1)
         try:
             list(string.Formatter().parse(out))
         except ValueError:
             raise ValueError("unbalanced braces")
         if placeholders(out) != placeholders(prompts[k]):
-            raise ValueError("placeholders changed")
+            raise ValueError(f"prompt edit for {k}: the {{placeholders}} must stay exactly the same")
         if not size[0] * len(prompts[k]) <= len(out) <= size[1] * len(prompts[k]):
-            raise ValueError("size change too large")
+            raise ValueError(f"prompt edit for {k}: changes the prompt length too much")
         if WEAKEN.search(new) and not WEAKEN.search(old):
             raise ValueError("weakens a check")
         work[k] = out
