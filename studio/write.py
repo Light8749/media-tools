@@ -189,7 +189,10 @@ def main():
     for _ in range(3):
         try:
             tp = CRIME_TOPIC if MODE == "crime" else TOPIC
-            r = gemini.ask([{"text": tp.format(trends="\n".join("- " + t for t in trends[:120]) or "(none)", done=", ".join(DONE))}],
+            tx = tp.format(trends="\n".join("- " + t for t in trends[:120]) or "(none)", done=", ".join(DONE))
+            if CFG.get("topic_rules"):
+                tx += "\n\nEXTRA TOPIC RULES (from the channel's review panel):\n" + "\n".join("- " + r for r in CFG["topic_rules"])
+            r = gemini.ask([{"text": tx}],
                            json_out=True)
             if isinstance(r, dict):
                 r = r.get("candidates") or next((v for v in r.values() if isinstance(v, list)), [])
@@ -229,6 +232,8 @@ def main():
     extra = CRIME_RULES.format(role=ROLE, hook=HOOK) if MODE == "crime" else ""
     extra += ("\n\nFORMAT FOR THIS EPISODE: " + FORMAT_PICK["text"]) if FORMAT_PICK["text"] else ""
     extra += LEN_NOTE
+    if CFG.get("writer_rules"):
+        extra += "\n\nRULES FROM THE CHANNEL'S REVIEW PANEL (never at the cost of accuracy):\n" + "\n".join("- " + r for r in CFG["writer_rules"])
     if os.path.exists("eps/_lessons.json"):
         rules = json.load(open("eps/_lessons.json")).get("rules", [])
         if rules:

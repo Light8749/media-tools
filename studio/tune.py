@@ -50,8 +50,12 @@ DEFAULT_CFG = {
         {"name": "one_object", "text": "Anchor the whole story on one object and return to it every few lines."},
     ],
     "length_bands": [[80, 115], [115, 150], [140, 185]],   # words; about 30-45 s, 45-58 s, 55-70 s
+    "writer_rules": [],      # extra plain-language rules the review panel adds to the script writer
+    "topic_rules": [],       # extra plain-language rules the review panel adds to topic choice
+    "posts_per_day": 2,      # read by cloud_upload.py (1-4)
+    "post_hours": [],        # preferred UTC hours to post (5-20); empty = any hour 5-20
 }
-LIMITS = {"hooks": (4, 12), "roles": (5, 14), "voices": (3, 10), "styles": (3, 8), "formats": (3, 8), "length_bands": (2, 5)}
+LIMITS = {"writer_rules": (0, 10), "topic_rules": (0, 8), "hooks": (4, 12), "roles": (5, 14), "voices": (3, 10), "styles": (3, 8), "formats": (3, 8), "length_bands": (2, 5)}
 WEAKEN = re.compile(r"(skip|ignore|disable|bypass|remove|drop|omit|without)\W+(?:\w+\W+){0,3}(fact|check|verif|safety|filter|source)"
                     r"|\b(invent|fabricat|make up)\b", re.I)
 
@@ -137,8 +141,20 @@ def _strs(v, lo, hi, maxlen=200):
 def clean_settings(new):
     out = {}
     for k, v in new.items():
-        if k == "crime_ratio":
-            if not isinstance(v, (int, float)) or not 0.2 <= v <= 0.8:
+        if k in ("writer_rules", "topic_rules"):
+            out[k] = _strs(v, *LIMITS[k], maxlen=240)
+            if any(WEAKEN.search(x) for x in v):
+                raise ValueError("rule weakens a check")
+        elif k == "posts_per_day":
+            if not isinstance(v, int) or not 1 <= v <= 4:
+                raise ValueError("posts_per_day")
+            out[k] = v
+        elif k == "post_hours":
+            if not isinstance(v, list) or len(v) > 16 or not all(isinstance(h, int) and 5 <= h <= 20 for h in v):
+                raise ValueError("post_hours")
+            out[k] = sorted(set(v))
+        elif k == "crime_ratio":
+            if not isinstance(v, (int, float)) or not 0.0 <= v <= 0.8:
                 raise ValueError("crime_ratio")
             out[k] = round(float(v), 2)
         elif k in ("hooks", "roles"):
@@ -186,7 +202,7 @@ def clean_settings(new):
     return out
 
 
-def validate_proposal(prompts, prop):
+def validate_proposal(prompts, prop, max_changes=MAX_CHANGES, size=(0.7, 1.3)):
     """Returns {"prompt_edits": [...], "settings": {...}} or raises ValueError. Pure structure checks; the semantic
     safety review is a separate model call in evolve.py."""
     edits, settings = prop.get("prompt_edits") or [], prop.get("settings") or {}
@@ -194,7 +210,7 @@ def validate_proposal(prompts, prop):
         raise ValueError("shape")
     if not edits and not settings:
         raise ValueError("empty")
-    if len(edits) + len(settings) > MAX_CHANGES:
+    if len(edits) + len(settings) > max_changes:
         raise ValueError("too many changes")
     work, clean = dict(prompts), []
     for e in edits:
@@ -211,7 +227,7 @@ def validate_proposal(prompts, prop):
             raise ValueError("unbalanced braces")
         if placeholders(out) != placeholders(prompts[k]):
             raise ValueError("placeholders changed")
-        if not 0.7 * len(prompts[k]) <= len(out) <= 1.3 * len(prompts[k]):
+        if not size[0] * len(prompts[k]) <= len(out) <= size[1] * len(prompts[k]):
             raise ValueError("size change too large")
         if WEAKEN.search(new) and not WEAKEN.search(old):
             raise ValueError("weakens a check")

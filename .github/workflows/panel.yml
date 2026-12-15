@@ -1,0 +1,41 @@
+name: panel
+on:
+  schedule:
+    - cron: "10 6 */3 * *"     # every 3 days
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency:
+  group: studio              # rewrites vault.enc like build/publish: never overlap
+  cancel-in-progress: false
+jobs:
+  panel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      STUDIO_KEY: ${{ secrets.STUDIO_KEY }}
+      GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+      YT_CLIENT: ${{ secrets.YT_CLIENT }}
+      YT_REFRESH: ${{ secrets.YT_REFRESH }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: unlock
+        run: python vault.py unlock
+      - name: panel
+        run: python panel.py
+      - name: report
+        run: |
+          [ -f report.txt ] && python vault.py enc report.txt report.bin || true
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('report.bin') != ''
+        with: { name: panel-report, path: report.bin, retention-days: 30 }
+      - name: save
+        run: |
+          python vault.py lock
+          git config user.name "bot"; git config user.email "bot@users.noreply.github.com"
+          git add vault.enc
+          git diff --cached --quiet || git commit -qm "update"
+          for i in 1 2 3; do git pull -q --rebase --autostash && git push -q && break; sleep 5; done
+          git status -sb | head -1 | grep -qv ahead

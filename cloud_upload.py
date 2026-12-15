@@ -5,10 +5,18 @@ import vault
 now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
 today = now.strftime("%Y-%m-%d")
 rnd = random.Random("slot-" + os.environ.get("STUDIO_KEY", "")[:8] + today)  # private, different every day
-while True:
-    plan = sorted(rnd.sample(range(5, 21), 2))
+try:  # how many posts and which hours: tuned by the review panel (inside the vault); safe defaults otherwise
+    cfg = json.load(open("studio/eps/_config.json")).get("settings", {})
+except Exception:
+    cfg = {}
+per_day = cfg.get("posts_per_day", 2) if cfg.get("posts_per_day") in (1, 2, 3, 4) else 2
+hours = sorted({h for h in cfg.get("post_hours") or [] if isinstance(h, int) and 5 <= h <= 20}) or list(range(5, 21))
+per_day = min(per_day, len(hours))
+plan = sorted(rnd.sample(hours, per_day))
+for _ in range(200):  # prefer posts at least 2 hours apart
     if all(b - a >= 2 for a, b in zip(plan, plan[1:])):
         break
+    plan = sorted(rnd.sample(hours, per_day))
 pub = json.load(open("published.json")) if os.path.exists("published.json") else []
 done_today = sum(1 for p in pub if p.get("at", "").startswith(today))
 due = sum(1 for h in plan if h <= now.hour)
