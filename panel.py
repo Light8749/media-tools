@@ -133,6 +133,12 @@ WHAT THE PANEL CHANGED BEFORE, AND WHAT HAPPENED:
 CURRENT SETTINGS:
 {settings}
 
+HOW THE PIPELINE ALREADY WORKS (do not recommend what is already done): since 2026-12-12 the code automatically rotates
+the art style, narrator voice, story format, length band, hook style and narrator role, always picking the least-used
+option, so videos made before that date all share one voice and style. Crime scripts already put the viewer in the role
+of an investigator or bystander (never the victim), ban gore and wounds, and cases must have ended by 1925. Every video
+description already says it is an illustrated reconstruction narrated by an AI voice.
+
 RESEARCH ({research_src}):
 {research}
 """
@@ -176,6 +182,7 @@ videos must not drop. Every change must keep the channel inside YouTube's polici
 EDITABLE PROMPTS:
 {prompts}
 
+The summary must describe ONLY the changes you actually list below, nothing else.
 Reply JSON only: {{"summary": "3-5 plain sentences for the owner: what is wrong and what you are changing",
  "hypothesis": "one sentence: what should improve and why", "prompt_edits": [{{"key": "...", "old": "...", "new": "..."}}],
  "settings": {{}}}}"""
@@ -288,6 +295,10 @@ def main():
                                      voices=", ".join(sorted(tune.VOICES)), maxc=maxc,
                                      state="STRUGGLING (tiny views): explore boldly" if struggling else "growing: change carefully",
                                      prompts=json.dumps(editable, indent=1)), 0.5)
+        if isinstance(prop.get("settings"), dict):   # drop "changes" that leave a setting as it already is
+            prop["settings"] = {k: v for k, v in prop["settings"].items()
+                                if not (isinstance(v, list) and isinstance(cfg.get(k), list) and sorted(map(json.dumps, v)) == sorted(map(json.dumps, cfg[k])))
+                                and v != cfg.get(k)}
         clean = tune.validate_proposal(pr, prop, max_changes=maxc, size=(0.5, 1.6))
         for k, v in clean["settings"].items():
             if k in ("styles", "voices", "formats") and len(v) < len(cfg[k]):
