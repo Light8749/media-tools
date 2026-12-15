@@ -55,18 +55,19 @@ def collect(pub):
             at = datetime.datetime.fromisoformat(p["at"])
         except Exception:
             continue
-        if now() - at < datetime.timedelta(hours=MIN_AGE_H):
+        if now() - at < datetime.timedelta(hours=12):
             continue
+        early = now() - at < datetime.timedelta(hours=MIN_AGE_H)
         spec = jl(f"eps/{p.get('ep')}.json", None) if p.get("ep") else None
         m = (spec or {}).get("meta") or {}
-        rows.append({"vid": vid, "views": st["views"], "avp": st.get("avp"), "avd": st.get("avd"), "dur": d.get("dur"),
+        rows.append({"early": early, "vid": vid, "views": st["views"], "avp": st.get("avp"), "avd": st.get("avd"), "dur": d.get("dur"),
                      "title": d.get("title") or p.get("title", ""), "at": p["at"], "hour": at.hour,
                      "age_days": round((now() - at).total_seconds() / 86400, 1), "mode": m.get("mode", "people"),
                      "cfg_version": m.get("cfg_version", 0), "style": m.get("style", "painted"),
                      "format": m.get("format", "story"), "voice": m.get("voice", "Charon"), "hook": m.get("hook", ""),
                      "words": m.get("words"), "script": " ".join(l["t"] for l in (spec or {}).get("lines", []))[:700]})
     rows.sort(key=lambda r: r["at"])
-    return rows, older
+    return [r for r in rows if not r["early"]], older, [r for r in rows if r["early"]]
 
 
 def group(rows, key):
@@ -259,13 +260,16 @@ def check_last(st, rows):
 def main():
     st = jl(STATE, {"history": [], "watch": None, "banned": []})
     pub = jl("../published.json", [])
-    rows, older = collect(pub)
+    rows, older, early = collect(pub)
     cfg, ver = tune.load_cfg()
     print(f"panel: videos judged {len(rows)}; older channel videos {len(older)}")
     if len(rows) < 4:
         print("panel: not enough videos yet; nothing changed")
         return 0
     f = facts(rows, older, ver)
+    if early:
+        f["EARLY_SIGNALS_videos_12_to_48_hours_old"] = {"videos": len(early), "median_views": evolve.med([r["views"] for r in early]),
+                                                        "by_mode": group(early, "mode"), "by_format": group(early, "format")}
     note = None if DRY else check_last(st, rows)
     if note:
         st["history"].append(note)
@@ -279,7 +283,9 @@ def main():
     brief, src = research()
     print("panel: research source:", "web" if src.startswith("fresh") else "stored")
     ranked = sorted(rows, key=lambda r: -r["views"])
-    common = COMMON.format(facts=json.dumps(f, indent=1), videos="\n".join(line(r) for r in ranked[:40]),
+    common = COMMON.format(facts=json.dumps(f, indent=1), videos="\n".join(line(r) for r in ranked[:40])
+                           + ("\n\nEARLY SIGNALS (12-48 hours old, still growing, weigh lightly but do not ignore):\n"
+                              + "\n".join(line(r) for r in sorted(early, key=lambda r: -r["views"])) if early else ""),
                            history=json.dumps(st["history"][-8:], indent=1) or "none", settings=json.dumps(cfg, indent=1),
                            research_src=src, research=brief)
     ops = judge_all(common)
