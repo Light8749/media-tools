@@ -140,8 +140,9 @@ def health():
     today = datetime.datetime.now(datetime.UTC).replace(tzinfo=None).strftime("%Y-%m-%d")
     if not q:
         problems.append("nothing is waiting to be published")
-    if sum(1 for p in pub if p.get("at", "").startswith(today)) < 1:
-        problems.append("no posts today")
+    day_ago = (datetime.datetime.now(datetime.UTC).replace(tzinfo=None) - datetime.timedelta(hours=26)).isoformat(timespec="minutes")
+    if not any(p.get("at", "") >= day_ago for p in pub):
+        problems.append("no post in the last day")  # not "today": GitHub can start this check hours late
     runs = json.loads(sh("gh", "run", "list", "-w", "build.yml", "-L", "8", "--json", "conclusion,createdAt") or "[]")
     good = [x["createdAt"] for x in runs if x.get("conclusion") == "success"]
     cutoff = (datetime.datetime.now(datetime.UTC).replace(tzinfo=None) - datetime.timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M")
