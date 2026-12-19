@@ -30,9 +30,14 @@ jobs:
       - name: gate
         run: |
           # enough videos already waiting: skip this build (saves the free painting allowance)
+          # keep about 3 days of videos waiting, so the review panel's changes reach YouTube within days
           n=$(python3 -c "import json;print(len(json.load(open('queue.json'))))")
-          echo "waiting: $n"
-          if [ "$n" -ge 8 ]; then mkdir -p studio/out && touch studio/out/skip; fi
+          cap=$(python3 -c "import json
+          try: d=json.load(open('studio/eps/_config.json'))['settings'].get('posts_per_day',2)
+          except Exception: d=2
+          print(max(3, 3*d))")
+          echo "waiting: $n of $cap"
+          if [ "$n" -ge "$cap" ]; then mkdir -p studio/out && touch studio/out/skip; fi
       - uses: actions/setup-node@v4
         if: hashFiles('studio/out/skip') == ''
         with: { node-version: 20 }

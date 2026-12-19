@@ -240,7 +240,11 @@ def check_last(st, rows):
     w = st.get("watch")
     if not w:
         return None
-    after = [r["views"] for r in rows if r["cfg_version"] == w["version"]]
+    keys = set(w.get("keys") or next((h.get("changes", []) for h in st["history"] if h.get("version") == w["version"]), []))
+    if keys and keys <= {"posts_per_day", "post_hours"}:   # posting changes act on every video posted after the change
+        after = [r["views"] for r in rows if r["at"][:10] > w["date"]]
+    else:                                                 # content changes act only on videos made with them
+        after = [r["views"] for r in rows if r["cfg_version"] == w["version"]]
     if len(after) < WATCH_MIN:
         return None
     st["watch"] = None
@@ -341,6 +345,7 @@ def main():
     new_ver = ver + 1
     before = apply(clean, new_ver)
     st["watch"] = {"version": new_ver, "baseline": f["median_views_last_12"], "hypothesis": hyp, "before": before,
+                   "keys": [e["key"] for e in clean["prompt_edits"]] + list(clean["settings"]),
                    "date": f"{now():%Y-%m-%d}"}
     st["history"].append({"date": f"{now():%Y-%m-%d}", "change": hyp, "summary": str(prop.get("summary", ""))[:900],
                           "result": "live", "version": new_ver,

@@ -26,6 +26,9 @@ def ask(parts, json_out=False, search=False, temperature=0.9, models=None):
                     time.sleep(15)  # busy: short wait, retry, then the next model
                     continue
                 break
+            except (TimeoutError, ConnectionError, urllib.error.URLError) as e:  # slow or dropped: try again / next model
+                last = f"{model} network: {type(e).__name__}"
+                time.sleep(10)
             except (KeyError, IndexError, json.JSONDecodeError) as e:
                 last = f"{model} bad answer: {e}"
                 time.sleep(5)
