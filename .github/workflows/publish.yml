@@ -25,6 +25,7 @@ jobs:
       FORCE: ${{ inputs.force && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }   # the newest files, not the ones from when this run was triggered
       - name: run
         run: |
           python3 vault.py unlock
@@ -38,4 +39,4 @@ jobs:
           git add vault.enc
           git diff --cached --quiet || git commit -qm "update"
           for i in 1 2 3; do git pull -q --rebase --autostash && git push -q && break; sleep 5; done
-          git status -sb | head -1 | grep -qv ahead
+          git fetch -q origin main && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { git rebase --abort 2>/dev/null; echo "save failed: vault changed elsewhere"; exit 1; }

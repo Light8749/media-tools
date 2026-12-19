@@ -25,6 +25,7 @@ jobs:
       CONC: "2"
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }   # the newest files, not the ones from when this run was triggered
       - name: unlock
         run: python3 vault.py unlock
       - name: gate
@@ -100,7 +101,7 @@ jobs:
           git add vault.enc
           git diff --cached --quiet || git commit -qm "update"
           for i in 1 2 3; do git pull -q --rebase --autostash && git push -q && break; sleep 5; done
-          git status -sb | head -1 | grep -qv ahead
+          git fetch -q origin main && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { git rebase --abort 2>/dev/null; echo "save failed: vault changed elsewhere"; exit 1; }
           tar czf review.tgz studio/out/*_sheet.jpg studio/out/*_qa.jpg && python vault.py enc review.tgz review.bin
       - uses: actions/upload-artifact@v4
         if: hashFiles('studio/out/skip') == ''

@@ -14,6 +14,7 @@ jobs:
       YT_REFRESH: ${{ secrets.YT_REFRESH }}
     steps:
       - uses: actions/checkout@v4
+        with: { ref: main }   # the newest files, not the ones from when this run was triggered
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: python vault.py unlock
