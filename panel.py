@@ -285,9 +285,14 @@ def main():
         f["EARLY_SIGNALS_videos_12_to_48_hours_old"] = {"videos": len(early), "median_views": evolve.med([r["views"] for r in early]),
                                                         "by_mode": group(early, "mode"), "by_format": group(early, "format")}
     w = st.get("watch")   # older state kept a posting change in the content slot: move it
-    if w and set(w.get("keys") or next((h.get("changes", []) for h in st["history"] if h.get("version") == w["version"]), [])) <= POSTING:
-        w.setdefault("keys", sorted(POSTING & set(next((h.get("changes", []) for h in st["history"] if h.get("version") == w["version"]), []))))
-        st["watch_post"], st["watch"] = w, None
+    if w:
+        keys = set(w.get("keys") or next((h.get("changes", []) for h in st["history"] if h.get("version") == w["version"]), []))
+        prev = dict(tune.DEFAULT_CFG, **w["before"]["settings"])
+        same = lambda a, b: sorted(map(json.dumps, a)) == sorted(map(json.dumps, b)) if isinstance(a, list) and isinstance(b, list) else a == b
+        keys = {k for k in keys if k not in cfg or not same(cfg[k], prev.get(k))} | {e["key"] for e in w["before"]["edits"]}
+        w["keys"] = sorted(keys)
+        if keys <= POSTING:
+            st["watch_post"], st["watch"] = w, None
     for slot in ("watch_post", "watch"):
         note = None if DRY else check_last(st, rows, slot)
         if note:
