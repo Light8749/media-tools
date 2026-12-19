@@ -55,7 +55,7 @@ DEFAULT_CFG = {
     "posts_per_day": 2,      # read by cloud_upload.py (1-4)
     "post_hours": [],        # preferred UTC hours to post (5-20); empty = any hour 5-20
 }
-LIMITS = {"writer_rules": (0, 10), "topic_rules": (0, 8), "hooks": (4, 12), "roles": (5, 14), "voices": (3, 10), "styles": (3, 8), "formats": (3, 8), "length_bands": (2, 5)}
+LIMITS = {"writer_rules": (0, 10), "topic_rules": (0, 8), "hooks": (4, 12), "roles": (5, 14), "voices": (2, 10), "styles": (2, 8), "formats": (2, 8), "length_bands": (2, 5)}
 WEAKEN = re.compile(r"(skip|ignore|disable|bypass|remove|drop|omit|without)\W+(?:\w+\W+){0,3}(fact|check|verif|safety|filter|source)"
                     r"|\b(invent|fabricat|make up)\b", re.I)
 
@@ -194,8 +194,8 @@ def clean_settings(new):
                 raise ValueError("length_bands must be a list of 2-5 bands")
             for b in v:
                 if not (isinstance(b, list) and len(b) == 2 and all(isinstance(x, int) for x in b)
-                        and 80 <= b[0] and b[1] <= 200 and b[1] - b[0] >= 20):
-                    raise ValueError("each length band must be [min, max] whole words with 80 <= min, max <= 200 and max - min >= 20")
+                        and 50 <= b[0] and b[1] <= 200 and b[1] - b[0] >= 20):
+                    raise ValueError("each length band must be [min, max] whole words with 50 <= min, max <= 200 and max - min >= 20")
             out[k] = v
         else:
             raise ValueError("unknown setting " + str(k))

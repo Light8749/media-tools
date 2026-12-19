@@ -172,14 +172,14 @@ ask the writer to invent facts or skip sources):
 1. prompt text of the editable prompts below, by exact find/replace ("old" must be copied text that occurs once;
    keep every {{placeholder}} unchanged)
 2. settings: crime_ratio (0.0-0.8), hooks, roles, voices (Gemini voice names: {voices}), styles, formats (keep "story"),
-   length_bands ([[min,max],...] words, 80-200), writer_rules (up to 10 short rules added to the script writer),
+   length_bands ([[min,max],...] words, 50-200; about 2.5 words per second), writer_rules (up to 10 short rules added to the script writer),
    topic_rules (up to 8 short rules added to topic choice), posts_per_day (1-4), post_hours (UTC hours 5-20, empty = any).
    For a list setting return the COMPLETE new list.
 
 The channel is {state}. You may make at most {maxc} changes in total (each edited prompt counts as one, each setting
 key as one). Pick the changes the evidence supports most; prefer bold, clearly different changes when views are tiny,
-because small tweaks cannot be measured at 0-20 views. Do not repeat a change that was rolled back. Variety between
-videos must not drop. Every change must keep the channel inside YouTube's policies.
+because small tweaks cannot be measured at 0-20 views. Do not repeat a change that was rolled back. You MAY drop styles, voices or formats that clearly do worse, but keep at least 2 of each
+(different stories and topics still keep videos distinct). Every change must keep the channel inside YouTube's policies.
 
 EDITABLE PROMPTS:
 {prompts}
@@ -228,16 +228,26 @@ def undo(change):
     cfg = jl("eps/_config.json", {"version": 0, "settings": {}})
     for e in reversed(change["before"]["edits"]):
         pr["prompts"][e["key"]] = pr["prompts"][e["key"]].replace(e["new"], e["old"], 1)
-    cfg["settings"] = change["before"]["settings"]
+    for k in set(change.get("keys") or []) - {e["key"] for e in change["before"]["edits"]}:  # only what this change set
+        if k in change["before"]["settings"]:
+            cfg["settings"][k] = change["before"]["settings"][k]
+        else:
+            cfg["settings"].pop(k, None)
+    if not change.get("keys"):
+        cfg["settings"] = change["before"]["settings"]
     cfg["version"] = int(cfg.get("version", 0)) + 1
     json.dump(pr, open("eps/_prompts.json", "w"), indent=1, ensure_ascii=False)
     json.dump(cfg, open("eps/_config.json", "w"), indent=1)
     return cfg["version"]
 
 
-def check_last(st, rows):
-    """Judge the last live change by the videos made with it. Returns a history note or None (still waiting)."""
-    w = st.get("watch")
+POSTING = {"posts_per_day", "post_hours"}
+
+
+def check_last(st, rows, slot="watch"):
+    """Judge a live change. Two slots run side by side: "watch_post" for posting changes (judged by videos posted after
+    the change) and "watch" for content changes (judged by videos made with them). Returns a note or None."""
+    w = st.get(slot)
     if not w:
         return None
     keys = set(w.get("keys") or next((h.get("changes", []) for h in st["history"] if h.get("version") == w["version"]), []))
@@ -247,7 +257,7 @@ def check_last(st, rows):
         after = [r["views"] for r in rows if r["cfg_version"] == w["version"]]
     if len(after) < WATCH_MIN:
         return None
-    st["watch"] = None
+    st[slot] = None
     med_after = evolve.med(after)
     note = {"date": f"{now():%Y-%m-%d}", "change": w["hypothesis"], "baseline_median": w["baseline"],
             "after_median": med_after, "videos": len(after)}
@@ -274,15 +284,22 @@ def main():
     if early:
         f["EARLY_SIGNALS_videos_12_to_48_hours_old"] = {"videos": len(early), "median_views": evolve.med([r["views"] for r in early]),
                                                         "by_mode": group(early, "mode"), "by_format": group(early, "format")}
-    note = None if DRY else check_last(st, rows)
-    if note:
-        st["history"].append(note)
-        print("panel: last change", note["result"].split(" ")[0])
-        cfg, ver = tune.load_cfg()
+    w = st.get("watch")   # older state kept a posting change in the content slot: move it
+    if w and set(w.get("keys") or next((h.get("changes", []) for h in st["history"] if h.get("version") == w["version"]), [])) <= POSTING:
+        w.setdefault("keys", sorted(POSTING & set(next((h.get("changes", []) for h in st["history"] if h.get("version") == w["version"]), []))))
+        st["watch_post"], st["watch"] = w, None
+    for slot in ("watch_post", "watch"):
+        note = None if DRY else check_last(st, rows, slot)
+        if note:
+            st["history"].append(note)
+            print("panel: a live change was", note["result"].split(" ")[0])
+            cfg, ver = tune.load_cfg()
     if st.get("watch") and not DRY:
         json.dump(st, open(STATE, "w"), indent=1)
-        print("panel: last change still collecting data; no new change")
+        print("panel: last content change still collecting data; no new change")
         return 0
+    if st.get("watch_post"):
+        print("panel: a posting change is still being judged; content changes only this time")
 
     brief, src = research()
     print("panel: research source:", "web" if src.startswith("fresh") else "stored")
@@ -302,7 +319,7 @@ def main():
               "RESEARCH (" + src + ")", brief, "", "JUDGES"]
     report += [f"\n[{k}] " + json.dumps(v, indent=1, ensure_ascii=False) for k, v in ops.items()]
     err, prop, clean = "", None, None
-    for attempt in range(2):   # one retry: the chief is told exactly which rule its first answer broke
+    for attempt in range(3):   # retries: the chief is told exactly which rule its last answer broke: the chief is told exactly which rule its first answer broke
       try:
         prop = ask_json(CHIEF.format(opinions=json.dumps(ops, indent=1, ensure_ascii=False), common=common,
                                      voices=", ".join(sorted(tune.VOICES)), maxc=maxc,
@@ -313,10 +330,9 @@ def main():
             prop["settings"] = {k: v for k, v in prop["settings"].items()
                                 if not (isinstance(v, list) and isinstance(cfg.get(k), list) and sorted(map(json.dumps, v)) == sorted(map(json.dumps, cfg[k])))
                                 and v != cfg.get(k)}
+            if st.get("watch_post"):
+                prop["settings"] = {k: v for k, v in prop["settings"].items() if k not in POSTING}
         clean = tune.validate_proposal(pr, prop, max_changes=maxc, size=(0.5, 1.6))
-        for k, v in clean["settings"].items():
-            if k in ("styles", "voices", "formats") and len(v) < len(cfg[k]):
-                raise ValueError("variety list shrank")
         hyp = str(prop.get("hypothesis", ""))[:300]
         if hyp in st.get("banned", []):
             raise ValueError("repeats a rolled-back change")
@@ -344,7 +360,8 @@ def main():
         return 0
     new_ver = ver + 1
     before = apply(clean, new_ver)
-    st["watch"] = {"version": new_ver, "baseline": f["median_views_last_12"], "hypothesis": hyp, "before": before,
+    keys = [e["key"] for e in clean["prompt_edits"]] + list(clean["settings"])
+    st["watch_post" if set(keys) <= POSTING else "watch"] = {"version": new_ver, "baseline": f["median_views_last_12"], "hypothesis": hyp, "before": before,
                    "keys": [e["key"] for e in clean["prompt_edits"]] + list(clean["settings"]),
                    "date": f"{now():%Y-%m-%d}"}
     st["history"].append({"date": f"{now():%Y-%m-%d}", "change": hyp, "summary": str(prop.get("summary", ""))[:900],

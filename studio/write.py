@@ -173,7 +173,7 @@ def validate(s):
     if len(s["lines"]) > 3 and len(a & b) >= 0.6 * max(1, len(b)):
         s["lines"].pop()  # last line just repeats the hook: the line before already leads back into it
     words = sum(len(l["t"].split()) for l in s["lines"])
-    assert 80 <= words <= 240, f"{words} words"
+    assert 45 <= words <= 240, f"{words} words"
     for k in ("comp", "char", "yt_title", "yt_desc", "yt_tags"):
         assert s.get(k), k
     s["comp"] = re.sub(r"[^A-Za-z]", "", s["comp"]) or "Ep"
