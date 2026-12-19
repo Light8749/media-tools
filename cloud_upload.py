@@ -25,6 +25,13 @@ if os.environ.get("FORCE") != "1" and done_today >= due:
 queue = json.load(open("queue.json")) if os.path.exists("queue.json") else []
 if not queue:
     print("empty"); sys.exit(0)
+def _ver(it):  # settings version the video was made with (newest review-panel changes go out first)
+    try:
+        return int(json.load(open(f"studio/eps/{it.get('ep')}.json")).get("meta", {}).get("cfg_version", 0))
+    except Exception:
+        return 0
+pick = max(range(len(queue)), key=lambda i: (_ver(queue[i]), -i))
+queue.insert(0, queue.pop(pick))
 item = queue[0]
 asset = item["asset"]
 subprocess.run(["gh", "release", "download", "data", "-p", asset, "-O", asset, "--clobber"], check=True, capture_output=True)

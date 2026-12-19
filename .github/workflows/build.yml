@@ -31,7 +31,13 @@ jobs:
         run: |
           # enough videos already waiting: skip this build (saves the free painting allowance)
           # keep about 3 days of videos waiting, so the review panel's changes reach YouTube within days
-          n=$(python3 -c "import json;print(len(json.load(open('queue.json'))))")
+          n=$(python3 -c "import json
+          def v(e):
+              try: return json.load(open(f'studio/eps/{e}.json')).get('meta', {}).get('cfg_version', 0)
+              except Exception: return 0
+          try: cur=json.load(open('studio/eps/_config.json')).get('version', 0)
+          except Exception: cur=0
+          print(sum(1 for x in json.load(open('queue.json')) if v(x.get('ep')) == cur))")  # made with today's settings
           cap=$(python3 -c "import json
           try: d=json.load(open('studio/eps/_config.json'))['settings'].get('posts_per_day',2)
           except Exception: d=2
