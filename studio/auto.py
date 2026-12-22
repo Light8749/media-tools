@@ -123,13 +123,15 @@ def finish(ep):
     if rd.get("hook_text"):
         hook = re.split(r"[😳😲🤯😱]|#", s.get("yt_title", ""))[0].strip(" .…-—:")
         hook = hook if 2 <= len(hook.split()) <= 9 else ""
-    opts = {"captions": bool(rd.get("captions")), "hook": hook}
+    # captions show the written words (l["t"]), timed by the spoken line; "say" may be a pronunciation spelling
+    caps = [{"text": l["t"], "start": tm["lines"][i]["start"], "end": tm["lines"][i]["end"]} for i, l in enumerate(s["lines"])]
+    opts = {"captions": bool(rd.get("captions")), "hook": hook, "lines": caps}
     comp = s["comp"]
     with open(f"{src}/{comp}.tsx", "w") as f:
         f.write('import { makeDoc, Beat } from "../engine/doc";\nimport timing from "./timing.json";\n\n'
                 f"// {s['title']} (auto.py)\nconst PLAN: Beat[] = {json.dumps(plan)} as Beat[];\n"
                 f'const D = makeDoc("{ep}", timing.total, PLAN, {json.dumps(flashes)}, {json.dumps(kicks)} as [number, number][], '
-                f'{{ ...{json.dumps(opts, ensure_ascii=False)}, lines: timing.lines }});\n'
+                f'{json.dumps(opts, ensure_ascii=False)});\n'
                 f"export const {comp.upper()}_FRAMES = D.frames;\nexport const {comp} = D.C;\n")
     root = open("src/Root.tsx").read()
     if f"./{ep}/{comp}" not in root:
