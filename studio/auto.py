@@ -1,7 +1,7 @@
 # Cloud episode builder (GitHub Actions). One spec file per episode: eps/<ep>.json (written by write.py)
 #   python3 auto.py paint <ep>     paint pictures with Cloudflare FLUX.2, check each with Gemini, repaint failures
 #   python3 auto.py finish <ep>    voice, scene plan, sound, render, compress -> out/<ep>/<Comp>_Short.mp4 + upload.json
-import json, os, subprocess, sys, time, glob, shutil, zlib
+import json, math, os, re, subprocess, sys, time, glob, shutil, zlib
 import paint_cf, check
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -105,13 +105,31 @@ def finish(ep):
             mv = l.get("mv", MOVES[k % len(MOVES)]) if j == 0 else MOVES[(k + 3) % len(MOVES)]
             plan.append([img, t, mv, l.get("g", "dusk"), 0 if t == 0 or l.get("cut") else l.get("x", 9)])
             k += 1
+    # 2b. no picture holds longer than max_hold seconds: long holds become punch-in cuts of the same painting
+    rd = s.get("render") or {}
+    hold = float(rd.get("max_hold") or 0)
+    if hold >= 1.5:
+        cut, CLOSE = [], ["closeA", "in", "closeB", "left", "closeC", "right"]
+        for i, b in enumerate(plan):
+            end = plan[i + 1][1] if i + 1 < len(plan) else total
+            n = max(1, math.ceil((end - b[1]) / hold - 0.15))
+            cut.append(b)
+            for j in range(1, n):
+                cut.append([b[0], round(b[1] + (end - b[1]) * j / n, 2), CLOSE[(i + j) % len(CLOSE)], b[3], 0])
+        plan = cut
     flashes = [round(starts[i] - 0.1, 2) for i, l in enumerate(s["lines"]) if l.get("flash")]
     kicks = [[round(starts[i] + l.get("kickAt", 0), 2), l["kick"]] for i, l in enumerate(s["lines"]) if l.get("kick")]
+    hook = ""
+    if rd.get("hook_text"):
+        hook = re.split(r"[😳😲🤯😱]|#", s.get("yt_title", ""))[0].strip(" .…-—:")
+        hook = hook if 2 <= len(hook.split()) <= 9 else ""
+    opts = {"captions": bool(rd.get("captions")), "hook": hook}
     comp = s["comp"]
     with open(f"{src}/{comp}.tsx", "w") as f:
         f.write('import { makeDoc, Beat } from "../engine/doc";\nimport timing from "./timing.json";\n\n'
                 f"// {s['title']} (auto.py)\nconst PLAN: Beat[] = {json.dumps(plan)} as Beat[];\n"
-                f'const D = makeDoc("{ep}", timing.total, PLAN, {json.dumps(flashes)}, {json.dumps(kicks)} as [number, number][]);\n'
+                f'const D = makeDoc("{ep}", timing.total, PLAN, {json.dumps(flashes)}, {json.dumps(kicks)} as [number, number][], '
+                f'{{ ...{json.dumps(opts, ensure_ascii=False)}, lines: timing.lines }});\n'
                 f"export const {comp.upper()}_FRAMES = D.frames;\nexport const {comp} = D.C;\n")
     root = open("src/Root.tsx").read()
     if f"./{ep}/{comp}" not in root:
@@ -160,6 +178,18 @@ def finish(ep):
         for i, f in enumerate(qa):
             im.paste(Image.open(f), ((i % 10) * w, (i // 10) * h))
         im.save(f"out/{ep}_qa.jpg", quality=80)
+    peek = []
+    for t in (0.4, 1.6, 3.0, total * 0.35, total * 0.6):
+        fn = f"out/tmp/pk_{len(peek)}.jpg"
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", str(round(t, 2)), "-i", final, "-frames:v", "1", "-vf", "scale=300:-1", fn], env=NODE_ENV)
+        if os.path.exists(fn):
+            peek.append(fn)
+    if peek:
+        w, h = Image.open(peek[0]).size
+        im = Image.new("RGB", (w * len(peek), h))
+        for i, f in enumerate(peek):
+            im.paste(Image.open(f), (i * w, 0))
+        im.save(f"out/{ep}_peek.jpg", quality=82)
     # 5. clean render leftovers (keep paintings in art/)
     for p in [f"out/{ep}/video_only.mp4", f"public/{ep}", f"out/{ep}/stems", "out/tmp"]:
         shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else (os.path.exists(p) and os.remove(p))

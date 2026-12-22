@@ -65,6 +65,7 @@ def collect(pub):
                      "age_days": round((now() - at).total_seconds() / 86400, 1), "mode": m.get("mode", "people"),
                      "cfg_version": m.get("cfg_version", 0), "style": m.get("style", "painted"),
                      "format": m.get("format", "story"), "voice": m.get("voice", "Charon"), "hook": m.get("hook", ""),
+                     "captions": m.get("captions", False), "max_hold": m.get("max_hold"),
                      "words": m.get("words"), "script": " ".join(l["t"] for l in (spec or {}).get("lines", []))[:700]})
     rows.sort(key=lambda r: r["at"])
     return [r for r in rows if not r["early"]], older, [r for r in rows if r["early"]]
@@ -87,7 +88,7 @@ def facts(rows, older, cfg_ver):
          "mean_view_percentage": round(statistics.mean(r["avp"] for r in rows if r["avp"] is not None), 1)
          if any(r["avp"] is not None for r in rows) else None,
          "by_mode": group(rows, "mode"), "by_style": group(rows, "style"), "by_format": group(rows, "format"),
-         "by_voice": group(rows, "voice"), "by_utc_hour": group(rows, "hour"), "by_settings_version": group(rows, "cfg_version"),
+         "by_voice": group(rows, "voice"), "by_captions": group(rows, "captions"), "by_utc_hour": group(rows, "hour"), "by_settings_version": group(rows, "cfg_version"),
          "current_settings_version": cfg_ver}
     return f
 
@@ -138,7 +139,9 @@ CURRENT SETTINGS:
 HOW THE PIPELINE ALREADY WORKS (do not recommend what is already done): since 2026-12-12 the code automatically rotates
 the art style, narrator voice, story format, length band, hook style and narrator role, always picking the least-used
 option, so videos made before that date all share one voice and style. Crime scripts already put the viewer in the role
-of an investigator or bystander (never the victim), ban gore and wounds, and cases must have ended by 1925. Every video
+of an investigator or bystander (never the victim), ban gore and wounds, and cases must have ended by 1925.
+Since 2026-12-22 videos show word-by-word captions, the hook in big text for the first 2 seconds, and cut to a new
+picture or close-up at least every 2.6 seconds (earlier videos had no on-screen text and held each picture about 8 s). Every video
 description already says it is an illustrated reconstruction narrated by an AI voice.
 
 RESEARCH ({research_src}):
@@ -173,7 +176,9 @@ ask the writer to invent facts or skip sources):
    keep every {{placeholder}} unchanged)
 2. settings: crime_ratio (0.0-0.8), hooks, roles, voices (Gemini voice names: {voices}), styles, formats (keep "story"),
    length_bands ([[min,max],...] words, 50-200; about 2.5 words per second), writer_rules (up to 10 short rules added to the script writer),
-   topic_rules (up to 8 short rules added to topic choice), posts_per_day (1-4), post_hours (UTC hours 5-20, empty = any).
+   topic_rules (up to 8 short rules added to topic choice), posts_per_day (1-4), post_hours (UTC hours 5-20, empty = any),
+   captions (true/false: word-by-word captions), hook_text (true/false: the hook shown big for the first 2 seconds),
+   max_hold (1.5-6: longest seconds one picture stays on screen before a cut).
    For a list setting return the COMPLETE new list.
 
 The channel is {state}. You may make at most {maxc} changes in total (each edited prompt counts as one, each setting

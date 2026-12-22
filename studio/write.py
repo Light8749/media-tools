@@ -267,13 +267,16 @@ def main():
     s["comp"] = "Ep" + secrets.token_hex(4).upper()
     s["trend"] = topic.get("trend", "")
     s["mode"] = MODE
+    s["render"] = {"captions": CFG.get("captions", True), "hook_text": CFG.get("hook_text", True),
+                   "max_hold": CFG.get("max_hold", 2.6)}
     s["voice"] = VOICE_PICK
     s["style_name"] = STYLE_PICK["name"]
     s["style_text"], s["bg_text"] = STYLE_PICK.get("style"), STYLE_PICK.get("bg")
     s["meta"] = {"n": N, "mode": MODE, "arm": ARM, "challenger": CHALLENGER, "cfg_version": CFG_VER, "style": STYLE_PICK["name"],
                  "format": FORMAT_PICK["name"], "voice": VOICE_PICK, "band": BAND, "person": topic["person"],
                  "role": ROLE if MODE == "crime" else "", "hook": HOOK if MODE == "crime" else "",
-                 "words": sum(len(l["t"].split()) for l in s["lines"]), "lines": len(s["lines"])}
+                 "words": sum(len(l["t"].split()) for l in s["lines"]), "lines": len(s["lines"]),
+                 "captions": s["render"]["captions"], "hook_text": s["render"]["hook_text"], "max_hold": s["render"]["max_hold"]}
     if MODE == "crime":
         s["neg"] = s.get("neg", "") + ", corpse, dead body, blood, wound, gore, injury, weapon pointed, violence, noose"
         note = "Illustrated reconstruction from historical records; narration by AI voice."

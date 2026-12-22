@@ -54,6 +54,9 @@ DEFAULT_CFG = {
     "topic_rules": [],       # extra plain-language rules the review panel adds to topic choice
     "posts_per_day": 2,      # read by cloud_upload.py (1-4)
     "post_hours": [],        # preferred UTC hours to post (5-20); empty = any hour 5-20
+    "captions": True,        # word-by-word captions on screen
+    "hook_text": True,       # the title's hook shown big for the first 2 seconds
+    "max_hold": 2.6,         # longest seconds one picture stays before a cut (1.5-6)
 }
 LIMITS = {"writer_rules": (0, 10), "topic_rules": (0, 8), "hooks": (4, 12), "roles": (5, 14), "voices": (2, 10), "styles": (2, 8), "formats": (2, 8), "length_bands": (2, 5)}
 WEAKEN = re.compile(r"(skip|ignore|disable|bypass|remove|drop|omit|without)\W+(?:\w+\W+){0,3}(fact|check|verif|safety|filter|source)"
@@ -153,6 +156,14 @@ def clean_settings(new):
             if not isinstance(v, list) or len(v) > 16 or not all(isinstance(h, int) and 5 <= h <= 20 for h in v):
                 raise ValueError("post_hours must be up to 16 whole UTC hours from 5 to 20")
             out[k] = sorted(set(v))
+        elif k in ("captions", "hook_text"):
+            if not isinstance(v, bool):
+                raise ValueError(f"{k} must be true or false")
+            out[k] = v
+        elif k == "max_hold":
+            if not isinstance(v, (int, float)) or not 1.5 <= v <= 6:
+                raise ValueError("max_hold must be a number of seconds from 1.5 to 6")
+            out[k] = round(float(v), 1)
         elif k == "crime_ratio":
             if not isinstance(v, (int, float)) or not 0.0 <= v <= 0.8:
                 raise ValueError("crime_ratio must be a number from 0.0 to 0.8")

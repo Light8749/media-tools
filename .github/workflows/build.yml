@@ -2,7 +2,12 @@ name: build
 on:
   schedule:
     - cron: "7 3,13 * * *"   # two builds a day; remove if you already trigger builds from outside
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: preview only (render and show frames, do not queue or save)
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency:
@@ -44,7 +49,7 @@ jobs:
           except Exception: d=2
           print(max(3, 3*d))")
           echo "waiting: $n of $cap"
-          if [ "$n" -ge "$cap" ]; then mkdir -p studio/out && touch studio/out/skip; fi
+          if [ "$n" -ge "$cap" ] && [ "${{ inputs.preview }}" != "true" ]; then mkdir -p studio/out && touch studio/out/skip; fi
       - uses: actions/setup-node@v4
         if: hashFiles('studio/out/skip') == ''
         with: { node-version: 20 }
@@ -82,8 +87,11 @@ jobs:
         if: hashFiles('studio/out/skip') == ''
         working-directory: studio
         run: python auto.py finish $EP > /dev/null
+      - name: preview
+        if: inputs.preview && hashFiles('studio/out/skip') == ''
+        run: tar czf review.tgz studio/out/*_sheet.jpg studio/out/*_qa.jpg studio/out/*_peek.jpg && python vault.py enc review.tgz review.bin
       - name: store
-        if: hashFiles('studio/out/skip') == ''
+        if: hashFiles('studio/out/skip') == '' && !inputs.preview
         run: |
           F=studio/$(python -c "import json;print(json.load(open('studio/out/$EP/upload.json'))[0]['file'])")
           ID=$(python -c "import secrets;print(secrets.token_hex(8))").bin
@@ -102,7 +110,7 @@ jobs:
           git diff --cached --quiet || git commit -qm "update"
           for i in 1 2 3; do git pull -q --rebase --autostash && git push -q && break; sleep 5; done
           git fetch -q origin main && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || { git rebase --abort 2>/dev/null; echo "save failed: vault changed elsewhere"; exit 1; }
-          tar czf review.tgz studio/out/*_sheet.jpg studio/out/*_qa.jpg && python vault.py enc review.tgz review.bin
+          tar czf review.tgz studio/out/*_sheet.jpg studio/out/*_qa.jpg studio/out/*_peek.jpg && python vault.py enc review.tgz review.bin
       - uses: actions/upload-artifact@v4
         if: hashFiles('studio/out/skip') == ''
         with:
