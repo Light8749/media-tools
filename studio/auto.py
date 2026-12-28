@@ -118,7 +118,7 @@ def finish(ep):
                 cut.append([b[0], round(b[1] + (end - b[1]) * j / n, 2), CLOSE[(i + j) % len(CLOSE)], b[3], 0])
         plan = cut
     flashes = [round(starts[i] - 0.1, 2) for i, l in enumerate(s["lines"]) if l.get("flash")]
-    kicks = [[round(starts[i] + l.get("kickAt", 0), 2), l["kick"]] for i, l in enumerate(s["lines"]) if l.get("kick")]
+    kicks = [[round(starts[i] + (l.get("kickAt")[0] if isinstance(l.get("kickAt"), list) else l.get("kickAt", 0)), 2), l["kick"]] for i, l in enumerate(s["lines"]) if l.get("kick")]
     hook = ""
     if rd.get("hook_text"):
         hook = re.split(r"[😳😲🤯😱]|#", s.get("yt_title", ""))[0].strip(" .…-—:")
